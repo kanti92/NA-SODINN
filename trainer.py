@@ -1,0 +1,214 @@
+from tensorflow.keras.callbacks import EarlyStopping,ModelCheckpoint
+from tensorflow.keras.optimizers.legacy import Adam
+import tensorflow as tf
+from tensorflow.python.keras import backend as bk
+from tensorflow import keras
+from sklearn.utils import shuffle
+import numpy as np
+import time
+
+
+class train:
+
+    """
+        Python object for the NA-SODINN exoplanet detection algorithm (Cantero et al. 2023).
+
+        Description
+        -----------
+        This class is designed to train the NA-SODINN neural network with TensorFlow Keras using the training 
+        dataset generated in the 'generate' class. It splits the dataset into training and validation sets and 
+        reshapes it to be the input of the model architecture.
+
+        Parameters
+        ----------
+        mlar_cp : numpy array
+            C+ image sequences.
+        mlar_cm : numpy array
+            C- image sequences.
+        snr_cp : numpy array
+            C+ S/N curves. The order must be the same as 'mlar_cp'.
+        snr_cm : numpy array
+            C- S/N curves. The order must be the same as 'mlar_cm'.
+        train_size : float
+            Rate of generated samples assigned to the training set. The rest will be for the validation set. 
+            Default is 0.7.
+        max_epochs : integer
+            Maximum number of epochs for the training. Default is 15.
+        batch_size : integer
+            Batch size for training. Default is 120.
+        mindelta : float
+            Threshold for a significant improvement in the validation accuracy to avoid early stopping. 
+            Default is 0.001.
+        patience : integer
+            Number of epochs with no improvement in the validation accuracy beyond 'mindelta' before triggering early 
+            stopping. Default is 3.
+        lrate : float
+            Step size at which the optimizer adjusts model weights during each epoch to minimize the loss function. 
+            Default is 0.003.
+        save : string
+            Path to save outputs.
+        modelname : string 
+            Name of the model to be saved.
+    """
+
+
+    def __init__(self, mlar_cp, mlar_cm, snr_cp, snr_cm, train_size=0.7, max_epochs=15, batch_size=120, patience=5, 
+                 mindelta=0.001, lrate=0.003, save=False, modelname='model'):
+
+        self.mlar_cp    = mlar_cp
+        self.mlar_cm    = mlar_cm
+        self.snr_cp     = snr_cp
+        self.snr_cm     = snr_cm
+        self.npcs       = self.mlar_cm.shape[1]
+        self.patch_size = self.mlar_cm.shape[2]
+        self.mlar_shape = (self.npcs, self.patch_size, self.patch_size, 1)
+        self.snr_shape  = (len(snr_cp[0]))
+        self.train_size = train_size
+        self.max_epochs = max_epochs
+        self.batch_size = batch_size
+        self.patience   = patience
+        self.mindelta   = mindelta
+        self.lrate      = lrate
+        self.save       = save
+        self.modelname  = modelname
+
+
+    def prepare_data(self):
+
+        nsamples_total = len(self.mlar_cp)
+        nsamples_train = int(self.train_size*nsamples_total)
+
+        # Randomly split C+ class in training & validation
+        ind_train     = np.random.choice(len(self.mlar_cp), nsamples_train, replace=False)
+        ind_valid     = list(set(np.arange(0,nsamples_total,1)) - set(ind_train))
+        mlar_train_cp = [self.mlar_cp[i] for i in ind_train]
+        mlar_valid_cp = [self.mlar_cp[i] for i in ind_valid]
+        snr_train_cp  = [self.snr_cp[i] for i in ind_train]
+        snr_valid_cp  = [self.snr_cp[i] for i in ind_valid]
+
+        # Randomly split C- class training & validation
+        ind_train     = np.random.choice(len(self.mlar_cm), nsamples_train, replace=False)
+        ind_valid     = list(set(np.arange(0,nsamples_total,1)) - set(ind_train))
+        mlar_train_cm = [self.mlar_cm[i] for i in ind_train]
+        mlar_valid_cm = [self.mlar_cm[i] for i in ind_valid]
+        snr_train_cm  = [self.snr_cm[i] for i in ind_train]
+        snr_valid_cm  = [self.snr_cm[i] for i in ind_valid]
+
+        # Concatenate classes for the training set
+        mlar_train  = np.concatenate((mlar_train_cp, mlar_train_cm))
+        snr_train   = np.concatenate((snr_train_cp , snr_train_cm))
+        label_train = np.concatenate((np.ones(len(mlar_train_cp)), np.zeros(len(mlar_train_cm))))
+
+        # Concatenate classes for the validation set
+        mlar_valid  = np.concatenate((mlar_valid_cp, mlar_valid_cm))
+        snr_valid   = np.concatenate((snr_valid_cp , snr_valid_cm))
+        label_valid = np.concatenate((np.ones(len(mlar_valid_cp)), np.zeros(len(mlar_valid_cm))))
+
+        # Shuffle
+        mlar_train, snr_train, self.y_train = shuffle(mlar_train, snr_train, label_train)
+        mlar_valid, snr_valid, self.y_valid = shuffle(mlar_valid, snr_valid, label_valid)
+
+        # Reshape data for training
+        mlar_train_res = mlar_train.reshape(mlar_train.shape[0], mlar_train.shape[1], 
+                                            mlar_train.shape[2], mlar_train.shape[3],1)
+        mlar_valid_res = mlar_valid.reshape(mlar_valid.shape[0], mlar_valid.shape[1], 
+                                            mlar_valid.shape[2], mlar_valid.shape[3],1)
+        snr_train_res  = snr_train.reshape(snr_train.shape[0], snr_train.shape[1])
+        snr_valid_res  = snr_valid.reshape(snr_valid.shape[0], snr_valid.shape[1])
+
+        # Final training & validation sets
+        self.x_train = [mlar_train_res, snr_train_res]
+        self.x_valid = [mlar_valid_res, snr_valid_res]
+
+        print('Training samples   = ', nsamples_train)
+        print('Validation samples = ', nsamples_total-nsamples_train)
+
+
+
+
+    def architecture(self):
+        input_mlar = keras.Input(shape=self.mlar_shape)
+
+        # 1st CONV-LSTM block 
+        x = keras.layers.ConvLSTM2D(filters=40, kernel_size=(3,3), strides=(1,1),
+                                input_shape=self.mlar_shape,  padding='same', 
+                                return_sequences=True, dilation_rate=(1,1), 
+                                activation='tanh')(input_mlar)
+        x = keras.layers.SpatialDropout3D(0.75)(x)
+        x = keras.layers.MaxPooling3D(pool_size=(2,2,2), strides=(2,2,2),
+                                padding='valid', name='pooling_layer1')(x)
+
+        # 2nd CONV-LSTM block 
+        x = keras.layers.ConvLSTM2D(filters=80, kernel_size=(2,2), strides=(1,1),
+                                input_shape=self.mlar_shape, padding='same', 
+                                return_sequences=True, dilation_rate=(1,1), 
+                                activation='tanh')(x)
+        x = keras.layers.SpatialDropout3D(0.5)(x)
+        x = keras.layers.MaxPooling3D(pool_size=(2,2,2), strides=(2,2,2),
+                                padding='valid', name='pooling_layer2')(x)
+        
+        # Flatten layer
+        x = keras.layers.Flatten(name='Flatten')(x)
+
+        # Merge feature maps with S/N curves
+        input_snr  = keras.Input(shape=self.snr_shape)
+        merge      = keras.layers.concatenate([x,input_snr])
+        self.input =[input_mlar, input_snr]
+
+        # Last dense layers
+        merged = keras.layers.Dense(128)(merge)
+        merged = keras.layers.Activation('relu', name='activ_dense1')(merged)
+        merged = keras.layers.Dropout(rate=0.5,  name='dropout_dense0')(merged)
+
+        # Ouput layer
+        self.output = keras.layers.Dense(1, activation='sigmoid')(merged)
+
+
+    def __configure_machine(self):
+        self.ngpu = len(tf.config.list_physical_devices('GPU'))
+        self.ncpu = len(tf.config.list_physical_devices('CPU'))
+
+        tf.compat.v1.logging.set_verbosity(tf.compat.v1.logging.ERROR)
+        tf.keras.backend.clear_session()
+        graph = tf.compat.v1.get_default_graph()
+        config = tf.compat.v1.ConfigProto()
+        config.gpu_options.allow_growth = True
+        config.gpu_options.visible_device_list ='0'
+        session = tf.compat.v1.Session(graph=graph, config=config)
+        bk.set_session(session)
+
+
+    def run(self):
+        
+        start = time.time()
+
+        self.prepare_data()
+        self.__configure_machine()
+        self.architecture()
+
+        self.model = keras.Model(inputs=self.input, outputs=self.output, name='SODINN')
+
+        lr_schedule = tf.keras.optimizers.schedules.ExponentialDecay(
+                         initial_learning_rate=self.lrate,decay_steps=10000,
+                         decay_rate=0.01)
+
+        self.model.compile(loss='binary_crossentropy', metrics=['accuracy'], 
+                           optimizer=Adam(lr_schedule))
+
+        early_stopping = EarlyStopping(monitor='val_accuracy', mode='auto', 
+                            patience=self.patience, min_delta=self.mindelta,
+                            verbose=True)
+        mc = ModelCheckpoint('prueba.h5', monitor='val_accuracy', mode='max', 
+                            save_best_only=True)
+
+        self.hist = self.model.fit(self.x_train, self.y_train, batch_size=self.batch_size, 
+                            epochs=self.max_epochs,initial_epoch=0, verbose=True, 
+                            validation_data=(self.x_valid, self.y_valid),
+                            callbacks=[early_stopping,mc], shuffle=True)
+        
+        if self.save:
+            self.model.save(self.save+'/model_'+str(self.modelname)+'.h5')
+        
+        end = time.time()
+        proc_time = np.round(int(end-start)/60, 2)
+        print('Training finished: '+str(proc_time)+' min.')
