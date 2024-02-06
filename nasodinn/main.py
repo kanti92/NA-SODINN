@@ -9,11 +9,15 @@ from .utils import compute_fwhm, newfolder
 class run:
 
     """
-    NA-SODINN is an image post-processing technique designed specifically for Angular 
-    Differential Imaging (ADI). What sets NA-SODINN apart from other high contrast imaging 
-    detection techniques is its reliance on image noise regimes to perform the detection task
-    using deep learning. This unique approach allows the model to capture stronger 
-    correlations in the data, ultimately enabling the detection of companions.
+    The NA-SODINN algorithm (Cantero et al. 2023) is a state-of-the-art exoplanet imaging technique 
+    designed specifically for Angular Differential Imaging (ADI). What sets NA-SODINN apart from other 
+    image post-processing methods is its reliance on image noise regimes to perform the detection task
+    through deep learning. This unique approach allows the model to capture stronger correlations in 
+    the data, ultimately enabling the detection of companions.
+    
+    This class is designed to completely run NA-SODINN. It creates a folder with all results, including 
+    the detection map, the noise regimes analysis, and the exoplanet flux estimation analysis.
+
 
     Parameters
     ----------
