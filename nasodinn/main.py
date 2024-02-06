@@ -9,75 +9,77 @@ from .utils import compute_fwhm, newfolder
 class run:
 
     """
-    The NA-SODINN algorithm (Cantero et al. 2023) is a state-of-the-art exoplanet imaging technique 
-    designed specifically for Angular Differential Imaging (ADI). What sets NA-SODINN apart from other 
-    image post-processing methods is its reliance on image noise regimes to perform the detection task
-    through deep learning. This unique approach allows the model to capture stronger correlations in 
-    the data, ultimately enabling the detection of companions.
-    
-    This class is designed to completely run NA-SODINN. It creates a folder with all results, including 
-    the detection map, the noise regimes analysis, and the exoplanet flux estimation analysis.
+        The NA-SODINN algorithm (Cantero et al., 2023) represents a cutting-edge 
+        technique for exoplanet imaging, tailored specifically for angular differential 
+        imaging. What distinguishes NA-SODINN from other image post-processing methods is 
+        its estimation of image noise regimes to execute the detection task through deep 
+        learning. This distinctive approach empowers the model to capture robust correlations 
+        within the data, thereby facilitating the training of the model to better separate 
+        between image noise and the exoplanet signature.
+
+        This module is dedicated to the execution of NA-SODINN. It creates  a folder containing 
+        all pertinent results, encompassing the detection map and the analysis of noise regimes.
 
 
-    Parameters
-    ----------
-    cube : numpy 3D array
-        ADI image sequence. Must be pre-processed (no bad frames, no bad pixels, etc.).
-    pa : list of floats
-        List of parallactic angles associated with the ADI sequence.
-    psf : numpy 2D array
-        Instrumental Point Spread Function (PSF) associated with the ADI sequence.
-    pxscale : float
-        Pixel scale (in arcseconds) of the instrument.
-    pc_range : list
-        List of three integers defining the PCA space. The first integer is the first 
-        principal component (PC), the second integer the last PC, and the thrird integer the 
-        spacing between PCs.
-    snr_range : list
-        List of two integers defining the S/N range. Default is S/N=[1,3].
-    pceval : integer
-        Principal component used in ADI-PCA post-processing to compute S/N values. 
-        Default is pceval=1.
-    ninj : integer
-        Number of companions to be injected per annulus for flux range estimation. 
-        Default is ninj=400.
-    niter : integer
-        Number of different arrangements of circular apertures in each individual 
-        annulus with a rolling annulus. Default is 300.
-    min_aper_rollann : integer
-        Minimum number of independent pixels to be considered to produce the rolling 
-        annulus configurations along the FoV. Default is 100.
-    alpha : float
-        Significance threshold to reject the null hypothesis (data is normally distributed).
-    train_size : float
-        Rate of generated samples assigned to the training set. The rest will be for 
-        the validation set. Default is 0.7.
-    max_epochs : integer
-        Maximum number of epochs for the training. Default is 15.
-    batch_size : integer
-        Batch size for training. Default is 120.
-    mindelta : float
-        Threshold for a significant improvement in the validation accuracy to avoid 
-        early stopping. Default is 0.001.
-    patience : integer
-        Number of epochs with no improvement in the validation accuracy beyond 
-        'mindelta' before triggering early stopping. Default is 3.
-    lrate : float
-        Step size at which the optimizer adjusts model weights during each epoch to 
-        minimize the loss function. Default is 0.003.
-    nseq_ann : integer
-        Number of training samples per individual annulus.
-    da_rot_rate : float
-        Rate of augmented samples by rotation. It should be between 0 and 1. 
-        Default is da_rot_rate=0.3.
-    da_avg_rate : float
-        Rate of augmented samples by averages. It should be between 0 and 1. 
-        Default is da_rot_rate=0.5.
-    da_shf_rate : float
-        Rate of augmented samples by shifts. It should be between 0 and 1. 
-        Default is da_rot_rate=0.2.
-    foldername : string
-        Folder where results will be saved.
+        Parameters
+        ----------
+        cube : numpy 3D array
+            ADI image sequence. Must be pre-processed (no bad frames, no bad pixels, etc.).
+        pa : list of floats
+            List of parallactic angles associated with the ADI sequence.
+        psf : numpy 2D array
+            Instrumental Point Spread Function (PSF) associated with the ADI sequence.
+        pxscale : float
+            Pixel scale (in arcseconds) of the instrument.
+        pc_range : list
+            List of three integers defining the PCA space. The first integer is the first 
+            principal component (PC), the second integer the last PC, and the thrird integer the 
+            spacing between PCs.
+        snr_range : list
+            List of two integers defining the S/N range. Default is S/N=[1,3].
+        pceval : integer
+            Principal component used in ADI-PCA post-processing to compute S/N values. 
+            Default is pceval=1.
+        ninj : integer
+            Number of companions to be injected per annulus for flux range estimation. 
+            Default is ninj=400.
+        niter : integer
+            Number of different arrangements of circular apertures in each individual 
+            annulus with a rolling annulus. Default is 300.
+        min_aper_rollann : integer
+            Minimum number of independent pixels to be considered to produce the rolling 
+            annulus configurations along the FoV. Default is 100.
+        alpha : float
+            Significance threshold to reject the null hypothesis (data is normally distributed).
+        train_size : float
+            Rate of generated samples assigned to the training set. The rest will be for 
+            the validation set. Default is 0.7.
+        max_epochs : integer
+            Maximum number of epochs for the training. Default is 15.
+        batch_size : integer
+            Batch size for training. Default is 120.
+        mindelta : float
+            Threshold for a significant improvement in the validation accuracy to avoid 
+            early stopping. Default is 0.001.
+        patience : integer
+            Number of epochs with no improvement in the validation accuracy beyond 
+            'mindelta' before triggering early stopping. Default is 3.
+        lrate : float
+            Step size at which the optimizer adjusts model weights during each epoch to 
+            minimize the loss function. Default is 0.003.
+        nseq_ann : integer
+            Number of training samples per individual annulus.
+        da_rot_rate : float
+            Rate of augmented samples by rotation. It should be between 0 and 1. 
+            Default is da_rot_rate=0.3.
+        da_avg_rate : float
+            Rate of augmented samples by averages. It should be between 0 and 1. 
+            Default is da_rot_rate=0.5.
+        da_shf_rate : float
+            Rate of augmented samples by shifts. It should be between 0 and 1. 
+            Default is da_rot_rate=0.2.
+        foldername : string
+            Folder where results will be saved.
     """
 
     def __init__(self, cube, pa, psf, pxscale, patch_size=2, pc_range=[1,12,1], 
