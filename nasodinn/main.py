@@ -24,7 +24,8 @@ class run:
         Parameters
         ----------
         cube : numpy 3D array
-            ADI image sequence. Must be pre-processed (no bad frames, no bad pixels, etc.).
+            ADI image sequence. It must already be pre-processed (no bad frames, no bad pixels, 
+            proper frame alignment,...).
         pa : list of floats
             List of parallactic angles associated with the ADI sequence.
         psf : numpy 2D array
@@ -33,22 +34,23 @@ class run:
             Pixel scale (in arcseconds) of the instrument.
         pc_range : list
             List of three integers defining the PCA space. The first integer is the first 
-            principal component (PC), the second integer the last PC, and the thrird integer the 
-            spacing between PCs.
+            principal component (PC), the second integer the last PC, and the third integer the 
+            spacing between PCs. Default is pc_range=[1, 12, 1].
         snr_range : list
-            List of two integers defining the S/N range. Default is S/N=[1,3].
+            List of two integers defining the desired S/N range of injections. 
+            Default is S/N=[1,3].
         pceval : integer
-            Principal component used in ADI-PCA post-processing to compute S/N values. 
+            Principal component at which S/N values of injections are computed for flux estimation. 
             Default is pceval=1.
         ninj : integer
             Number of companions to be injected per annulus for flux range estimation. 
             Default is ninj=400.
         niter : integer
             Number of different arrangements of circular apertures in each individual 
-            annulus with a rolling annulus. Default is 300.
+            annulus within a rolling annulus. Default is niter=300.
         min_aper_rollann : integer
             Minimum number of independent pixels to be considered to produce the rolling 
-            annulus configurations along the FoV. Default is 100.
+            annulus pavement along the PCA processed frame FoV. Default is min_aper_rollann=100.
         alpha : float
             Significance threshold to reject the null hypothesis (data is normally distributed).
         train_size : float
