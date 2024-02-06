@@ -1,0 +1,256 @@
+import vip_hci as vip
+import numpy as np 
+from vip_hci.config.utils_conf import pool_map, iterable
+import time
+import utils
+from estimator_fluxes import estimate_fluxes
+
+class generate():
+
+
+    def __init__(self, cube, pa, psf, pxscale, regime, patch_size=2, pc_range=[1,12,1], snr_range=[1,3], 
+                 pceval=1, nseq_ann=100, ninj=400, da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, 
+                 save=False, nproc=8):
+        
+        """
+            Python object for the NA-SODINN exoplanet detection algorithm (Cantero et al. 2023). 
+            
+            Description
+            -----------
+            This class is designed to generate the two class samples C+ and C- in NA-SODINN.
+            
+            The C+ class is composed of image sequences that contains the planetary signal. A C+ image sequence is the result of: 
+            (1) injecting the normalized and cropped PSF in a pixel with coordinates (x,y), 
+            (2) applying ADI-PCA post-processing using a range of principal components (PCs) to the cube, which creates a residual 
+            cube of PCA post-processed frames (each one with different variance), 
+            (3) cropping a square patch around (x,y) in each frame of this residual cube.
+
+            Instead, the C- class are image sequences that only contains residual noise. 
+            A C- image sequence is generated as a C+ sequence, but this time without injecting any PSF signature to (x,y).
+
+            For each image sequence, independently of the class, this code also generates the corresponding S/N curve, which is 
+            also used for the training.
+
+            The main objective of this class is to generate a highly representative training set for NA-SODINN in 
+            the range of selected hyperparameter.
+
+            Parameters
+            ----------
+            cube : numpy 3D array
+                ADI image sequence. Must be pre-processed (no bad frames, no bad pixels, etc.).
+            pa : list of floats
+                List of parallactic angles associated with the ADI sequence.
+            psf : numpy 2D array
+                Instrumental Point Spread Function (PSF) associated with the ADI sequence.
+            pxscale : float
+                Pixel scale (in arcseconds) of the instrument.
+            pc_range : list
+                List of three integers defining the PCA space. The first integer is the first principal component (PC), 
+                the second integer the last PC, and the thrird integer the spacing between PCs.
+            regime : list
+                List of integers defining the angular separations (in lambda/D units) for flux estimation.
+            snr_range : list
+                List of two integers defining the S/N range. Default is S/N=[1,3].
+            pceval : integer
+                Principal component used in ADI-PCA post-processing to compute S/N values. Default is pceval=1.
+            ninj : integer
+                Number of companions to be injected per annulus for flux range estimation. Default is ninj=400.
+            patch_size : float
+                Size of the square patch to crop in lambda/D units.
+            nseq_ann : integer
+                Number of training samples per individual annulus.
+            da_rot_rate : float
+                Rate of augmented samples by rotation. It should be between 0 and 1. Default is da_rot_rate=0.3.
+            da_avg_rate : float
+                Rate of augmented samples by averages. It should be between 0 and 1. Default is da_rot_rate=0.5.
+            da_shf_rate : float
+                Rate of augmented samples by shifts. It should be between 0 and 1. Default is da_rot_rate=0.2.
+            nproc : integer
+                Number of CPU cores for multiprocessing. Default is nproc=1.
+            save : string
+                Path to save outputs
+        """
+
+        self.cube        = cube
+        self.pa          = pa
+        self.pa_rev      = np.array([-1 * x for x in self.pa])
+        self.psf         = psf
+        self.fwhm        = utils.compute_fwhm(self.psf)
+        self.pxscale     = pxscale
+        self.patch_size  = patch_size
+        self.nproc       = nproc
+        self.nseq_ann    = nseq_ann
+        self.da_rot_rate = da_rot_rate
+        self.da_avg_rate = da_avg_rate
+        self.da_shf_rate = da_shf_rate
+        self.pc_range    = pc_range
+        self.pclist      = np.arange(pc_range[0], pc_range[1], pc_range[2])
+        self.regime      = regime
+        self.snr_range   = snr_range
+        self.pceval      = pceval
+        self.ninj        = ninj
+        self.save        = save
+
+
+
+    def cplus_ann(self, sep=2, frange=None):
+    
+        '''
+            Function that is used to generate C+ sequences (exoplanet) given an annulus, 
+            PC range and flux range (previously estimated).
+        '''
+
+        # Estimate flux range for this annulus
+        if frange:
+            self.frange = frange
+        else:
+            self.frange = estimate_fluxes(self.cube, self.pa, self.psf, self.pxscale, 
+                                          self.snr_range, self.regime, self.pceval, 
+                                          self.ninj,self.save, self.nproc).run(sep)
+
+        # Compute all pixel coordinates in the annulus
+        cx,cy = vip.var.frame_center(self.cube[0])
+        x,y = vip.var.get_annulus_segments(data= self.cube[0], inner_radius=sep-self.fwhm/2, 
+                                           width=self.fwhm, nsegm=1, mode='ind')[0] 
+
+        # Randomly select pixels 
+        xnew, ynew = [],[]
+        for i in range(self.nseq_ann):
+            ind = np.random.choice(len(x),1)[0]
+            xnew.append(x[ind])
+            ynew.append(y[ind])
+
+        # Multiprocessing: For each pixel, inject companion + compute annular-PCA residual cube
+        res = pool_map(self.nproc, utils.mproc_compute_rescube_injection, self.cube, self.pa, 
+                    self.psf, self.pxscale, self.fwhm, self.pclist, sep, 
+                    self.frange, iterable(xnew), iterable(ynew), cx, cy)
+
+        # Multiprocessing: For each residual cube, crop square patch around the injection 
+        res = pool_map(self.nproc, utils.mproc_crop_rescube, iterable(res), self.fwhm, self.pclist, 
+                       self.patch_size, iterable(xnew), iterable(ynew))
+        mlar_ann_cplus = [row[0] for row in res]
+        snr_ann_cplus  = [row[1] for row in res]
+        
+        # Normalize all C+ patch sequences 
+        mlar_ann_cplus = utils.normalize(np.array(mlar_ann_cplus), mode='slice')
+
+        return mlar_ann_cplus, snr_ann_cplus
+        
+        
+
+    def cminus_ann(self, sep=2, original_samples_rate = 0.1, flip_samples_rate=1):
+
+        '''
+            Function that is used to generate C- sequences (noise) given an annulus and PC range. 
+            Then, the same data augmentation techniques of SODINN paper are used to produce the final 
+            data set we will use.
+        '''
+    
+        # Compute all pixels in the annulus
+        x,y = vip.var.get_annulus_segments(data= self.cube[0], inner_radius=sep-self.fwhm/2, 
+                                           width=self.fwhm, nsegm=1, mode='ind')[0]
+
+
+        # SUBGROUP-1 ============================================================================
+        # Compute annular-PCA residual cube with non-reversed parallactic angles
+        res_cube=[]
+        for pc in self.pclist:
+            ann  = vip.psfsub.pca_annulus(self.cube, self.pa, pc, annulus_width=3*self.fwhm, 
+                                        r_guess=sep, imlib='opencv',interpolation='lanczos4', 
+                                        nproc=1)
+            res_cube.append(ann)
+        res_cube = np.array(res_cube)
+
+        # Randomly grab 10% of pixels in the annulus         
+        subset_1_ind = np.random.choice(len(x),int(len(x)*original_samples_rate), replace=False)
+
+        # Multiprocessing: For each pixel, crop a square patch 
+        res_subset_1 = pool_map(self.nproc, utils.mproc_crop_rescube, res_cube, self.fwhm, self.pclist, 
+                                self.patch_size, iterable(x[subset_1_ind]), iterable(y[subset_1_ind]))
+        mlar_s1 = [row[0] for row in res_subset_1]
+        snr_s1  = [row[1] for row in res_subset_1]
+
+
+        # SUBGROUP-2 ============================================================================
+        # Compute annular-PCA residual cube with reversed parallactic angles
+        res_cube=[]
+        for pc in self.pclist:
+            ann  = vip.psfsub.pca_annulus(self.cube, self.pa_rev, pc, annulus_width=3*self.fwhm, 
+                                        r_guess=sep, imlib='opencv',interpolation='lanczos4', 
+                                        nproc=1)
+            res_cube.append(ann)
+        res_cube = np.array(res_cube)
+
+
+        # Grab 100% of pixels in the annulus
+        subset_2_ind = np.random.choice(len(x),int(len(x)*flip_samples_rate), replace=False)
+
+        # Multiprocessing: For each pixel, crop a square patch 
+        res_subset_2 = pool_map(self.nproc, utils.mproc_crop_rescube, res_cube, self.fwhm, self.pclist, 
+                                self.patch_size, iterable(x[subset_2_ind]), iterable(y[subset_2_ind]))
+        mlar_s2 = [row[0] for row in res_subset_2]
+        snr_s2  = [row[1] for row in res_subset_2]
+
+        
+        # DATA AUGMENTATION =====================================================================
+        # Compute averages of sequences
+        mlar_ann_cminus, snr_ann_cminus = [],[]
+        for i in range(int(np.round(self.nseq_ann*self.da_avg_rate))):
+            ind_s1 = np.random.choice(len(mlar_s1),1)[0]
+            ind_s2 = np.random.choice(len(mlar_s2),2, replace=False)
+            mlar_ann_cminus.append(np.mean((mlar_s1[ind_s1], 
+                                            mlar_s2[ind_s2[0]], 
+                                            mlar_s2[ind_s2[1]]), axis=0))
+            snr_ann_cminus.append(np.mean((snr_s1[ind_s1], 
+                                           snr_s2[ind_s2[0]], 
+                                           snr_s2[ind_s2[1]]), axis=0))
+
+        # Compute rotations of sequences
+        for i in range(int(np.round(self.nseq_ann*self.da_rot_rate))):
+            ind = np.random.choice(len(mlar_ann_cminus), 1)[0]
+            angle = np.random.choice(360, 1)[0]
+            ang_rot  = angle*np.ones(len(mlar_ann_cminus[ind]))
+            mlar_rot = vip.preproc.cube_derotate(mlar_ann_cminus[ind], ang_rot, 
+                                                 border_mode='reflect', imlib='opencv')
+            mlar_ann_cminus.append(mlar_rot)
+            snr_ann_cminus.append(snr_ann_cminus[ind])
+
+        # Compute shifts of sequences
+        for i in range(int(np.round(self.nseq_ann*self.da_shf_rate))):
+            ind = np.random.choice(len(mlar_ann_cminus), 1)[0]
+            sx, sy = np.random.uniform(low=-(self.fwhm/3), high=self.fwhm/3, size=2)
+            mlar_shift =vip.preproc.cube_shift(cube=mlar_ann_cminus[ind], shift_x=sx, shift_y=sy,
+                                            imlib='opencv', border_mode='reflect')
+            mlar_ann_cminus.append(mlar_shift)
+            snr_ann_cminus.append(snr_ann_cminus[ind])
+
+        # Normalize all C- patch sequences
+        mlar_ann_cminus = utils.normalize(np.array(mlar_ann_cminus),'slice')
+        
+        return mlar_ann_cminus, snr_ann_cminus
+
+
+    def run(self):
+
+        start = time.time()
+
+        self.mlar_cp, self.mlar_cm =[],[]
+        self.snr_cp, self.snr_cm =[],[]
+        for sep in self.regime:
+            print('Annulus = ' + str(sep) + r'\lambda/D')
+            res_cm = self.cminus_ann(sep*self.fwhm)
+            res_cp = self.cplus_ann(sep*self.fwhm)
+            self.mlar_cm.append(res_cm[0])
+            self.mlar_cp.append(res_cp[0])
+            self.snr_cm.append(res_cm[1])
+            self.snr_cp.append(res_cp[1])
+        
+        self.mlar_cm = np.concatenate(self.mlar_cm)
+        self.mlar_cp = np.concatenate(self.mlar_cp)
+        self.snr_cm  = np.concatenate(self.snr_cm)
+        self.snr_cp  = np.concatenate(self.snr_cp)
+    
+        end = time.time()
+        proc_time = np.round(int(end-start)/60, 2)
+        print('Generate finished: '+str(proc_time)+' min.')
+
