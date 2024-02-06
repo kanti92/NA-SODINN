@@ -1,6 +1,6 @@
 __version__ = "0.1"
 
-from .main import nasodinn
+from .main import run
 from .generator import generate
 from .trainer import train
 from .predictor import predict 

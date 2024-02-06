@@ -6,17 +6,14 @@ from .predictor import predict
 from .utils import compute_fwhm, newfolder
 
 
-class nasodinn:
+class run:
 
     """
-    Dear user,
-
-    Welcome to the Noise-Adaptive SODINN (NA-SODINN) exoplanet image detection algorithm.
-    NA-SODINN is an image post-processing technique Angular Differential Imaging (ADI). 
-    What makes different NA-SODINN from other high contrast imaging detection techniques is 
-    that it relies on noise regimes to perform the detection task with deep learning. This
-    allows the model to capture stronger correlations in the data to finally detect the 
-    companions.
+    NA-SODINN is an image post-processing technique designed specifically for Angular 
+    Differential Imaging (ADI). What sets NA-SODINN apart from other high contrast imaging 
+    detection techniques is its reliance on image noise regimes to perform the detection task
+    using deep learning. This unique approach allows the model to capture stronger 
+    correlations in the data, ultimately enabling the detection of companions.
 
     Parameters
     ----------
@@ -259,8 +256,10 @@ class nasodinn:
         
 
 
-    def run(self):
-
+        #-----------------------------------------------------
+        #                   RUN NA-SODINN
+        #-----------------------------------------------------
+            
         # Create folder where results will be saved
         newfolder(self.foldername)
 
