@@ -1,0 +1,16 @@
+numpy 
+pandas
+hciplot
+scipy
+astropy
+tensorflow
+scikit-learn
+imageio
+bottleneck
+keras
+matplotlib
+nestle
+photutils
+pillow
+statsmodels
+vip_hci
