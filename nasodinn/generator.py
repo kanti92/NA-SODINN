@@ -2,80 +2,83 @@ import vip_hci as vip
 import numpy as np 
 from vip_hci.config.utils_conf import pool_map, iterable
 import time
-import utils
-from estimator_fluxes import estimate_fluxes
+from .estimator_fluxes import estimate_fluxes
+from .utils import (compute_fwhm, mproc_compute_rescube_injection, 
+                    normalize, mproc_crop_rescube)
+
 
 class generate():
+
+
+    """
+        Python object for the NA-SODINN exoplanet detection algorithm (Cantero et al. 2023). 
+        
+        Description
+        -----------
+        This class is designed to generate the two class samples C+ and C- in NA-SODINN.
+        
+        The C+ class is composed of image sequences that contains the planetary signal. A C+ image sequence is the result of: 
+        (1) injecting the normalized and cropped PSF in a pixel with coordinates (x,y), 
+        (2) applying ADI-PCA post-processing using a range of principal components (PCs) to the cube, which creates a residual 
+        cube of PCA post-processed frames (each one with different variance), 
+        (3) cropping a square patch around (x,y) in each frame of this residual cube.
+
+        Instead, the C- class are image sequences that only contains residual noise. 
+        A C- image sequence is generated as a C+ sequence, but this time without injecting any PSF signature to (x,y).
+
+        For each image sequence, independently of the class, this code also generates the corresponding S/N curve, which is 
+        also used for the training.
+
+        The main objective of this class is to generate a highly representative training set for NA-SODINN in 
+        the range of selected hyperparameter.
+
+        Parameters
+        ----------
+        cube : numpy 3D array
+            ADI image sequence. Must be pre-processed (no bad frames, no bad pixels, etc.).
+        pa : list of floats
+            List of parallactic angles associated with the ADI sequence.
+        psf : numpy 2D array
+            Instrumental Point Spread Function (PSF) associated with the ADI sequence.
+        pxscale : float
+            Pixel scale (in arcseconds) of the instrument.
+        pc_range : list
+            List of three integers defining the PCA space. The first integer is the first principal component (PC), 
+            the second integer the last PC, and the thrird integer the spacing between PCs.
+        regime : list
+            List of integers defining the angular separations (in lambda/D units) for flux estimation.
+        snr_range : list
+            List of two integers defining the S/N range. Default is S/N=[1,3].
+        pceval : integer
+            Principal component used in ADI-PCA post-processing to compute S/N values. Default is pceval=1.
+        ninj : integer
+            Number of companions to be injected per annulus for flux range estimation. Default is ninj=400.
+        patch_size : float
+            Size of the square patch to crop in lambda/D units.
+        nseq_ann : integer
+            Number of training samples per individual annulus.
+        da_rot_rate : float
+            Rate of augmented samples by rotation. It should be between 0 and 1. Default is da_rot_rate=0.3.
+        da_avg_rate : float
+            Rate of augmented samples by averages. It should be between 0 and 1. Default is da_rot_rate=0.5.
+        da_shf_rate : float
+            Rate of augmented samples by shifts. It should be between 0 and 1. Default is da_rot_rate=0.2.
+        nproc : integer
+            Number of CPU cores for multiprocessing. Default is nproc=1.
+        save : string
+            Path to save outputs
+        """
 
 
     def __init__(self, cube, pa, psf, pxscale, regime, patch_size=2, pc_range=[1,12,1], snr_range=[1,3], 
                  pceval=1, nseq_ann=100, ninj=400, da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, 
                  save=False, nproc=8):
-        
-        """
-            Python object for the NA-SODINN exoplanet detection algorithm (Cantero et al. 2023). 
-            
-            Description
-            -----------
-            This class is designed to generate the two class samples C+ and C- in NA-SODINN.
-            
-            The C+ class is composed of image sequences that contains the planetary signal. A C+ image sequence is the result of: 
-            (1) injecting the normalized and cropped PSF in a pixel with coordinates (x,y), 
-            (2) applying ADI-PCA post-processing using a range of principal components (PCs) to the cube, which creates a residual 
-            cube of PCA post-processed frames (each one with different variance), 
-            (3) cropping a square patch around (x,y) in each frame of this residual cube.
-
-            Instead, the C- class are image sequences that only contains residual noise. 
-            A C- image sequence is generated as a C+ sequence, but this time without injecting any PSF signature to (x,y).
-
-            For each image sequence, independently of the class, this code also generates the corresponding S/N curve, which is 
-            also used for the training.
-
-            The main objective of this class is to generate a highly representative training set for NA-SODINN in 
-            the range of selected hyperparameter.
-
-            Parameters
-            ----------
-            cube : numpy 3D array
-                ADI image sequence. Must be pre-processed (no bad frames, no bad pixels, etc.).
-            pa : list of floats
-                List of parallactic angles associated with the ADI sequence.
-            psf : numpy 2D array
-                Instrumental Point Spread Function (PSF) associated with the ADI sequence.
-            pxscale : float
-                Pixel scale (in arcseconds) of the instrument.
-            pc_range : list
-                List of three integers defining the PCA space. The first integer is the first principal component (PC), 
-                the second integer the last PC, and the thrird integer the spacing between PCs.
-            regime : list
-                List of integers defining the angular separations (in lambda/D units) for flux estimation.
-            snr_range : list
-                List of two integers defining the S/N range. Default is S/N=[1,3].
-            pceval : integer
-                Principal component used in ADI-PCA post-processing to compute S/N values. Default is pceval=1.
-            ninj : integer
-                Number of companions to be injected per annulus for flux range estimation. Default is ninj=400.
-            patch_size : float
-                Size of the square patch to crop in lambda/D units.
-            nseq_ann : integer
-                Number of training samples per individual annulus.
-            da_rot_rate : float
-                Rate of augmented samples by rotation. It should be between 0 and 1. Default is da_rot_rate=0.3.
-            da_avg_rate : float
-                Rate of augmented samples by averages. It should be between 0 and 1. Default is da_rot_rate=0.5.
-            da_shf_rate : float
-                Rate of augmented samples by shifts. It should be between 0 and 1. Default is da_rot_rate=0.2.
-            nproc : integer
-                Number of CPU cores for multiprocessing. Default is nproc=1.
-            save : string
-                Path to save outputs
-        """
 
         self.cube        = cube
         self.pa          = pa
         self.pa_rev      = np.array([-1 * x for x in self.pa])
         self.psf         = psf
-        self.fwhm        = utils.compute_fwhm(self.psf)
+        self.fwhm        = compute_fwhm(self.psf)
         self.pxscale     = pxscale
         self.patch_size  = patch_size
         self.nproc       = nproc
@@ -121,18 +124,18 @@ class generate():
             ynew.append(y[ind])
 
         # Multiprocessing: For each pixel, inject companion + compute annular-PCA residual cube
-        res = pool_map(self.nproc, utils.mproc_compute_rescube_injection, self.cube, self.pa, 
+        res = pool_map(self.nproc, mproc_compute_rescube_injection, self.cube, self.pa, 
                     self.psf, self.pxscale, self.fwhm, self.pclist, sep, 
                     self.frange, iterable(xnew), iterable(ynew), cx, cy)
 
         # Multiprocessing: For each residual cube, crop square patch around the injection 
-        res = pool_map(self.nproc, utils.mproc_crop_rescube, iterable(res), self.fwhm, self.pclist, 
+        res = pool_map(self.nproc, mproc_crop_rescube, iterable(res), self.fwhm, self.pclist, 
                        self.patch_size, iterable(xnew), iterable(ynew))
         mlar_ann_cplus = [row[0] for row in res]
         snr_ann_cplus  = [row[1] for row in res]
         
         # Normalize all C+ patch sequences 
-        mlar_ann_cplus = utils.normalize(np.array(mlar_ann_cplus), mode='slice')
+        mlar_ann_cplus = normalize(np.array(mlar_ann_cplus), mode='slice')
 
         return mlar_ann_cplus, snr_ann_cplus
         
@@ -165,7 +168,7 @@ class generate():
         subset_1_ind = np.random.choice(len(x),int(len(x)*original_samples_rate), replace=False)
 
         # Multiprocessing: For each pixel, crop a square patch 
-        res_subset_1 = pool_map(self.nproc, utils.mproc_crop_rescube, res_cube, self.fwhm, self.pclist, 
+        res_subset_1 = pool_map(self.nproc, mproc_crop_rescube, res_cube, self.fwhm, self.pclist, 
                                 self.patch_size, iterable(x[subset_1_ind]), iterable(y[subset_1_ind]))
         mlar_s1 = [row[0] for row in res_subset_1]
         snr_s1  = [row[1] for row in res_subset_1]
@@ -186,7 +189,7 @@ class generate():
         subset_2_ind = np.random.choice(len(x),int(len(x)*flip_samples_rate), replace=False)
 
         # Multiprocessing: For each pixel, crop a square patch 
-        res_subset_2 = pool_map(self.nproc, utils.mproc_crop_rescube, res_cube, self.fwhm, self.pclist, 
+        res_subset_2 = pool_map(self.nproc, mproc_crop_rescube, res_cube, self.fwhm, self.pclist, 
                                 self.patch_size, iterable(x[subset_2_ind]), iterable(y[subset_2_ind]))
         mlar_s2 = [row[0] for row in res_subset_2]
         snr_s2  = [row[1] for row in res_subset_2]
@@ -225,7 +228,7 @@ class generate():
             snr_ann_cminus.append(snr_ann_cminus[ind])
 
         # Normalize all C- patch sequences
-        mlar_ann_cminus = utils.normalize(np.array(mlar_ann_cminus),'slice')
+        mlar_ann_cminus = normalize(np.array(mlar_ann_cminus),'slice')
         
         return mlar_ann_cminus, snr_ann_cminus
 

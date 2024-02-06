@@ -1,3 +1,10 @@
+
+'''
+    Helping routines such as multiprocessing-based processes, plotting, and minimal calculations. 
+'''
+
+__all__ = ['plot_random_sequences']
+
 import vip_hci as vip
 import numpy as np 
 from hciplot import plot_frames

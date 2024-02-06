@@ -1,8 +1,8 @@
 import time
 import numpy as np 
 import vip_hci as vip
-import utils
 from vip_hci.config.utils_conf import pool_map, iterable
+from .utils import (compute_fwhm, mproc_crop_rescube, normalize)
 
 
 class predict:
@@ -52,7 +52,7 @@ class predict:
         self.cube       = cube
         self.pa         = pa
         self.psf        = psf
-        self.fwhm       = utils.compute_fwhm(self.psf)
+        self.fwhm       = compute_fwhm(self.psf)
         self.pxscale    = pxscale
         self.patch_size = patch_size
         self.pc_range   = pc_range
@@ -83,13 +83,13 @@ class predict:
                                                               width=self.fwhm, nsegm=1, mode='ind')[0]
 
         # Multiprocessing: For each pixel, crop a square patch  
-        res = pool_map(self.nproc, utils.mproc_crop_rescube, res_cube, self.fwhm, self.pclist, 
+        res = pool_map(self.nproc, mproc_crop_rescube, res_cube, self.fwhm, self.pclist, 
                        self.patch_size, iterable(self.x_inf), iterable(self.y_inf))
         self.mlar_inf = [row[0] for row in res]
         self.snr_inf  = np.array([row[1] for row in res])
 
         # Normalize all patch sequences for inference
-        self.mlar_inf = utils.normalize(np.array(self.mlar_inf), mode='slice')
+        self.mlar_inf = normalize(np.array(self.mlar_inf), mode='slice')
 
 
 

@@ -3,7 +3,7 @@ import pandas as pd
 import vip_hci as vip
 import matplotlib.pyplot as plt
 from vip_hci.config.utils_conf import pool_map, iterable
-import utils
+from .utils import (compute_fwhm, mproc_compute_snr)
 
 
 class estimate_fluxes:
@@ -54,7 +54,7 @@ class estimate_fluxes:
         self.pa        = pa
         self.pa_rev    = np.array([-1 * x for x in self.pa])
         self.psf       = psf
-        self.fwhm      = utils.compute_fwhm(self.psf)
+        self.fwhm      = compute_fwhm(self.psf)
         self.pxscale   = pxscale
         self.nproc     = nproc
         self.regime    = np.arange(regime[0],regime[1],1)
@@ -84,7 +84,7 @@ class estimate_fluxes:
             fl_th_dis_ann.append([d,t,f])
 
         # Multiprocessing: Compute S/N values for all injections
-        res = pool_map(self.nproc, utils.mproc_compute_snr, self.cube, self.psf, self.pa_rev, self.pxscale, 
+        res = pool_map(self.nproc, mproc_compute_snr, self.cube, self.psf, self.pa_rev, self.pxscale, 
                         self.fwhm, self.pceval, iterable(fl_th_dis_ann))
         
         # Produce a different DataFrames with the results of this injection process
