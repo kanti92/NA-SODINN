@@ -13,6 +13,7 @@ import statsmodels.api as sm
 import math
 import os
 import shutil
+from vip_hci.config.utils_conf import pool_map, iterable
 
 
 def mproc_crop_rescube(res_cube, fwhm, pclist, psize, x, y):
@@ -195,3 +196,58 @@ def newfolder(folder_name):
         pass
     os.mkdir(folder_name)
     print('A new folder has been created!')
+
+
+def compute_snrmap(frame, fwhm):
+    return vip.metrics.snrmap(frame, fwhm, nproc=1,verbose=False) 
+
+def compute_ppf(cube, pa, fwhm, mode='pca', pc=5, drot=1, imlib='opencv'):
+    if mode=='medsub':
+        return vip.psfsub.median_sub(cube, pa, fwhm=fwhm, radius_int=fwhm, asize=fwhm, verbose=False)
+    elif mode=='fpca':
+        return vip.psfsub.pca(cube, pa, ncomp=pc, imlib=imlib, nproc=1, delta_rot=drot, verbose=False)
+    elif mode=='apca':
+        return vip.psfsub.pca_annular(cube, pa, radius_int=2*fwhm, fwhm=fwhm, asize=fwhm, delta_rot=drot,
+                                      ncomp=pc, nproc=1, imlib=imlib, verbose=False)
+    elif mode=='nmf':
+        return vip.psfsub.nmf(cube,pa,pc,delta_rot=drot,fwhm=fwhm,verbose=False)
+    elif mode=='anmf':
+        return vip.psfsub.nmf_annular(cube,pa, radius_int=2*fwhm, fwhm=fwhm, asize=fwhm, delta_rot=1, 
+                                      ncomp=5, imlib=imlib, verbose=False)
+    else:
+        print('Wrong mode!')
+        
+def process_cubes(cubes, pas, fwhms, mode='pca', pc=5, drot=1, imlib='opencv', nproc=5):
+    if not isinstance(cubes, list):
+        res = compute_ppf(cubes, pas, fwhms, mode, pc, drot, imlib)
+        res = pool_map(nproc, compute_snrmap, iterable(res), iterable(fwhms))
+    else:
+        print('# cubes = ',len(cubes))
+        if len(pas)==len(cubes) and len(fwhms)==len(cubes):
+            res = pool_map(nproc, compute_ppf, iterable(cubes), iterable(pas), 
+                           iterable(fwhms), mode, pc, drot, imlib)
+            res = pool_map(nproc, compute_snrmap, iterable(res), iterable(fwhms))
+        else:
+            print('pas or fwhms do not have same number od cases as cubes')
+    return res
+
+def read(target):
+
+    cube = vip.fits.open_fits(target+'cube', verbose = False)
+    cube = vip.preproc.cube_crop_frames(cube, size=300, verbose = False)
+
+    pa = []
+    with open(target+'pa.txt', 'r') as file:
+        for line in file:
+            pa.append(float(line.strip()))
+    pa = np.array(pa)
+
+    psf = vip.fits.open_fits(target+'psf', verbose = False)
+    psf = vip.fm.normalize_psf(psf, size=20, verbose = False)
+
+    fwhm = vip.var.fit_2dgaussian(psf, crop=True, cropsize=9, debug=False)
+    fwhm = round(float(np.mean([fwhm.fwhm_x.values[0], fwhm.fwhm_y.values[0]])))
+
+    print(target + '  cube='+str(cube.shape))
+    #plot_frames(psf)
+    return cube, pa, psf, fwhm
