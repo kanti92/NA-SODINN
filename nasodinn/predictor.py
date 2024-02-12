@@ -1,3 +1,8 @@
+#! /usr/bin/env python
+
+__author__ = "Carles Cantero Mitjans"
+__all__ = ['predict']
+
 import time
 import numpy as np 
 import vip_hci as vip
@@ -83,7 +88,7 @@ class predict:
                                                               width=self.fwhm, nsegm=1, mode='ind')[0]
 
         # Multiprocessing: For each pixel, crop a square patch  
-        res = pool_map(self.nproc, mproc_crop_rescube, res_cube, self.fwhm, self.pclist, 
+        res = pool_map(1, mproc_crop_rescube, res_cube, self.fwhm, self.pclist, 
                        self.patch_size, iterable(self.x_inf), iterable(self.y_inf))
         self.mlar_inf = [row[0] for row in res]
         self.snr_inf  = np.array([row[1] for row in res])
@@ -95,9 +100,12 @@ class predict:
 
     def run(self):
 
+        print('Prediction process running \n-------------------------')
         start = time.time()
 
         self.detmap = np.zeros_like(self.cube[0])
+        self.check_detections_mlar=[]
+        self.check_detections_snr =[]
         for sep in self.regime:
 
             # Generate MLAR structure per pixel
@@ -115,9 +123,16 @@ class predict:
             for i in range(len(scores)):
                 x = self.x_inf[i]
                 y = self.y_inf[i]
+
                 self.detmap[y][x] = scores[i]
+
+                if scores[i]>0.8:
+                    self.check_detections_mlar.append(self.mlar_inf[i].reshape(self.mlar_inf[i].shape[:-1]))
+                    self.check_detections_snr.append(self.snr_inf[i])
+
+            print(str(sep) + ' \u03BB/D: pixels to predict='+str(len(self.x_inf)))
 
         end = time.time()
         proc_time = np.round(int(end-start)/60, 2)
-        print('Predict finished: '+str(proc_time)+' min.')
+        print('Execution time: '+str(proc_time)+' min.\n')
                 

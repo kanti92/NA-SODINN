@@ -1,3 +1,8 @@
+#! /usr/bin/env python
+
+__author__ = "Carles Cantero Mitjans"
+__all__ = ['train']
+
 from tensorflow.keras.callbacks import EarlyStopping,ModelCheckpoint
 from tensorflow.keras.optimizers.legacy import Adam
 import tensorflow as tf
@@ -180,6 +185,7 @@ class train:
 
     def run(self):
         
+        print('Training process running \n-------------------------')
         start = time.time()
 
         self.prepare_data()
@@ -211,4 +217,4 @@ class train:
         
         end = time.time()
         proc_time = np.round(int(end-start)/60, 2)
-        print('Training finished: '+str(proc_time)+' min.')
+        print('Execution time: '+str(proc_time)+' min.\n')

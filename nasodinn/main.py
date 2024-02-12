@@ -1,12 +1,19 @@
+#! /usr/bin/env python
+
+__author__ = "Carles Cantero Mitjans"
+__all__ = ['nasodinn']
+
+import vip_hci as vip
+from hciplot import plot_frames
 import numpy as np 
 from .estimator_regimes import estimate_regimes
 from .generator import generate
 from .trainer import train
 from .predictor import predict 
-from .utils import compute_fwhm, newfolder
+from .utils import compute_fwhm, newfolder, print_system_info, binary_maps
 
 
-class run:
+class nasodinn:
 
     """
         The NA-SODINN algorithm (Cantero et al., 2023) represents a cutting-edge 
@@ -87,7 +94,7 @@ class run:
     def __init__(self, cube, pa, psf, pxscale, patch_size=2, pc_range=[1,12,1], 
                  snr_range=[1,3], pceval=1, nseq_ann=100, ninj=400, train_size=0.7, 
                  batch_size=120, max_epochs=20, patience=3, mindelta=0.001, lrate=0.003, 
-                 da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, niter=200,
+                 da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, niter=200, minsep=False,
                  min_aper_rollann=100, alpha=0.05, foldername='./nasodinn_output', nproc=8):
     
 
@@ -132,8 +139,8 @@ class run:
         self.patch_size = int(round(patch_size*self.fwhm))
 
         # Checking number of sequences to be generated per annulus
-        if not isinstance(nseq_ann, int):
-                raise ValueError("Invalid nseq_ann: It is not an integer")
+        if not isinstance(nseq_ann, int) and not isinstance(nseq_ann, str):
+                raise ValueError("Invalid nseq_ann: It is not an integer or 'auto'")
         else:
             self.nseq_ann = nseq_ann
 
@@ -261,53 +268,96 @@ class run:
             raise ValueError("Invalid nproc: It is not a positive integer")
         else:
             self.nproc = nproc
+
+        self.minsep=minsep
+        
+        print_system_info()
+
+
+    def estimate_noise_regimes(self):
+        self.estimate = estimate_regimes(self.cube, self.pa, self.psf, self.pc_range, 
+                                         self.min_aper_rollann, self.alpha, self.niter, True, 
+                                         self.foldername, self.minsep, self.nproc)
+        self.estimate.run()
+
+
+    def generate_training(self):
+        self.generate = generate(self.cube, self.pa, self.psf, self.pxscale, 
+                                 self.regime, self.patch_size, self.pc_range, 
+                                 self.snr_range, self.pceval, self.nseq_ann, 
+                                 self.ninj, self.da_rot_rate, self.da_avg_rate, 
+                                 self.da_shf_rate, self.foldername, self.nproc)
+        self.generate.run()
+    
+
+    def train_model(self, modelname='test'):
+        self.train = train(self.generate.mlar_cp, self.generate.mlar_cm, 
+                            self.generate.snr_cp, self.generate.snr_cm,
+                            self.train_size, self.max_epochs, self.batch_size, 
+                            self.patience, self.mindelta, self.lrate, self.foldername, 
+                            modelname)
+        self.train.run()
+    
+
+    def predict_detmap(self):
+        self.predict = predict(self.cube, self.pa, self.psf, self.pxscale, 
+                               self.regime, self.patch_size, self.pc_range, 
+                               self.train.model, self.nproc)
+        self.predict.run()
         
 
 
-        #-----------------------------------------------------
-        #                   RUN NA-SODINN
-        #-----------------------------------------------------
+
+    def run(self):
             
+        print('ADI cube    = ', str(self.cube.shape))
+        print('FWHM [px]   = ', str(self.fwhm))
+        print('PCA-space   = ', str(self.pc_range))
+        print('S/N range   = ', str(self.snr_range))
+        print('Samples/ann = ', str(self.nseq_ann)+'\n')
+
+
         # Create folder where results will be saved
         newfolder(self.foldername)
 
         # Estimate noise regimes across the FoV
-        self.estimate = estimate_regimes(self.cube, self.pa, self.psf, self.pc_range, 
-                                         self.min_aper_rollann, self.alpha, self.niter, True, 
-                                         self.foldername, self.nproc)
-        self.estimate.run()
+        self.estimate_noise_regimes()
+
+        first_sep_px = (self.minsep*self.fwhm)-self.fwhm/2
+        last_sep_px= np.max([i for regs in self.estimate.regimes for i in regs])
+        last_sep_px = (last_sep_px*self.fwhm)+self.fwhm/2
 
         # Train a detection model per regime
         self.separated_maps=[]
-        for reg in self.estimate.regimes:
-
-            if 0 in reg:
-                self.regime = np.arange(reg[0]+2, reg[-1]+2,1)
-            else:
-                self.regime = np.arange(reg[0]+1, reg[-1]+2,1)
+        for self.regime in self.estimate.regimes:
 
             print('Regime = ', self.regime)
 
-            self.generate = generate(self.cube, self.pa, self.psf, self.pxscale, 
-                                     self.regime, self.patch_size, self.pc_range, 
-                                     self.snr_range, self.pceval, self.nseq_ann, 
-                                     self.ninj, self.da_rot_rate, self.da_avg_rate, 
-                                     self.da_shf_rate, self.foldername, self.nproc)
-            self.generate.run()
-
-            modelname = 'regime_'+str(self.regime[0])+'to'+str(self.regime[-1])
-            self.train = train(self.generate.mlar_cp, self.generate.mlar_cm, 
-                               self.generate.snr_cp, self.generate.snr_cm,
-                               self.train_size, self.max_epochs, self.batch_size, 
-                               self.patience, self.mindelta, self.lrate, self.foldername, 
-                               modelname)
-            self.train.run()
-
-            self.predict = predict(self.cube, self.pa, self.psf, self.pxscale, 
-                                   self.regime, self.patch_size, self.pc_range, 
-                                   self.train.model, self.nproc)
-            self.predict.run()
+            self.generate_training()
+            self.train_model(modelname = 'regime_'+str(self.regime[0])+'to'+str(self.regime[-1]))
+            self.predict_detmap()
 
             self.separated_maps.append(self.predict.detmap)
 
         self.detmap = sum(self.separated_maps)
+        
+        # Save final detection map
+        vip.fits.write_fits(self.foldername+'/detmap.fits', self.detmap)
+        centre = (self.detmap.shape[1]/2,self.detmap.shape[1]/2)
+        plot_frames(self.detmap, cmap='ds9cool', vmin=0, vmax=1, top_colorbar=True, 
+                    colorbar_label='Exoplanet detection confidence', colorbar_label_size=11, 
+                    pxscale=self.pxscale,colorbar_ticksize=10, show_center=True, 
+                    ang_legend=False, au_legend=True, ang_scale=True, transparent=False, 
+                    label='NA-SODINN\ndetection map', label_pad=10, circle=(centre,centre), 
+                    circle_radius=(first_sep_px,last_sep_px), circle_alpha=0.3, label_size=10, dpi=500, 
+                    save=self.foldername+'/detmap.png')
+        
+        binmap1, l1, xy1 = binary_maps(self.detmap, 0.5)
+        binmap2, l2, xy2 = binary_maps(self.detmap, 0.7)
+        binmap3, l3, xy3 = binary_maps(self.detmap, 0.9)
+        binmap4, l4, xy4 = binary_maps(self.detmap, 0.99)
+
+        plot_frames((binmap1, binmap2, binmap3, binmap4), colorbar=False, cmap='ds9cool', show_center=True, 
+                    ang_scale=True, label=(l1,l2,l3,l4), au_legend=True, pxscale=self.pxscale, label_size=13, 
+                    horsp=0.01, save=self.foldername+'/binary_maps.png')
+  

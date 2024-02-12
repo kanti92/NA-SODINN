@@ -1,7 +1,7 @@
 __version__ = "0.1"
 
-from .main import run
-from .generator import generate
-from .trainer import train
-from .predictor import predict 
+from .main import nasodinn
+from .generator import *
+from .trainer import *
+from .predictor import * 
 from .utils import *

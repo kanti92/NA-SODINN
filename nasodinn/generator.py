@@ -1,3 +1,10 @@
+#! /usr/bin/env python
+
+__author__ = "Carles Cantero Mitjans"
+__all__ = ['generate']
+
+import platform
+import psutil
 import vip_hci as vip
 import numpy as np 
 from vip_hci.config.utils_conf import pool_map, iterable
@@ -74,6 +81,7 @@ class generate():
                  pceval=1, nseq_ann=100, ninj=400, da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, 
                  save=False, nproc=8):
 
+
         self.cube        = cube
         self.pa          = pa
         self.pa_rev      = np.array([-1 * x for x in self.pa])
@@ -115,10 +123,15 @@ class generate():
         cx,cy = vip.var.frame_center(self.cube[0])
         x,y = vip.var.get_annulus_segments(data= self.cube[0], inner_radius=sep-self.fwhm/2, 
                                            width=self.fwhm, nsegm=1, mode='ind')[0] 
+        
+        if self.nseq_ann=='auto':
+            nseq_ann = int(len(x)*2)
+        else:
+            nseq_ann = self.nseq_ann
 
         # Randomly select pixels 
         xnew, ynew = [],[]
-        for i in range(self.nseq_ann):
+        for i in range(nseq_ann):
             ind = np.random.choice(len(x),1)[0]
             xnew.append(x[ind])
             ynew.append(y[ind])
@@ -152,6 +165,11 @@ class generate():
         # Compute all pixels in the annulus
         x,y = vip.var.get_annulus_segments(data= self.cube[0], inner_radius=sep-self.fwhm/2, 
                                            width=self.fwhm, nsegm=1, mode='ind')[0]
+
+        if self.nseq_ann=='auto':
+            nseq_ann = int(len(x)*2)
+        else:
+            nseq_ann = self.nseq_ann
 
 
         # SUBGROUP-1 ============================================================================
@@ -198,7 +216,7 @@ class generate():
         # DATA AUGMENTATION =====================================================================
         # Compute averages of sequences
         mlar_ann_cminus, snr_ann_cminus = [],[]
-        for i in range(int(np.round(self.nseq_ann*self.da_avg_rate))):
+        for i in range(int(np.round(nseq_ann*self.da_avg_rate))):
             ind_s1 = np.random.choice(len(mlar_s1),1)[0]
             ind_s2 = np.random.choice(len(mlar_s2),2, replace=False)
             mlar_ann_cminus.append(np.mean((mlar_s1[ind_s1], 
@@ -209,7 +227,7 @@ class generate():
                                            snr_s2[ind_s2[1]]), axis=0))
 
         # Compute rotations of sequences
-        for i in range(int(np.round(self.nseq_ann*self.da_rot_rate))):
+        for i in range(int(np.round(nseq_ann*self.da_rot_rate))):
             ind = np.random.choice(len(mlar_ann_cminus), 1)[0]
             angle = np.random.choice(360, 1)[0]
             ang_rot  = angle*np.ones(len(mlar_ann_cminus[ind]))
@@ -219,7 +237,7 @@ class generate():
             snr_ann_cminus.append(snr_ann_cminus[ind])
 
         # Compute shifts of sequences
-        for i in range(int(np.round(self.nseq_ann*self.da_shf_rate))):
+        for i in range(int(np.round(nseq_ann*self.da_shf_rate))):
             ind = np.random.choice(len(mlar_ann_cminus), 1)[0]
             sx, sy = np.random.uniform(low=-(self.fwhm/3), high=self.fwhm/3, size=2)
             mlar_shift =vip.preproc.cube_shift(cube=mlar_ann_cminus[ind], shift_x=sx, shift_y=sy,
@@ -235,18 +253,19 @@ class generate():
 
     def run(self):
 
+        print('Generation process running \n-------------------------')
         start = time.time()
 
         self.mlar_cp, self.mlar_cm =[],[]
         self.snr_cp, self.snr_cm =[],[]
         for sep in self.regime:
-            print('Annulus = ' + str(sep) + r'\lambda/D')
             res_cm = self.cminus_ann(sep*self.fwhm)
             res_cp = self.cplus_ann(sep*self.fwhm)
             self.mlar_cm.append(res_cm[0])
             self.mlar_cp.append(res_cp[0])
             self.snr_cm.append(res_cm[1])
             self.snr_cp.append(res_cp[1])
+            print(str(sep) + ' \u03BB/D: injection flux range='+str(self.frange))
         
         self.mlar_cm = np.concatenate(self.mlar_cm)
         self.mlar_cp = np.concatenate(self.mlar_cp)
@@ -255,5 +274,5 @@ class generate():
     
         end = time.time()
         proc_time = np.round(int(end-start)/60, 2)
-        print('Generate finished: '+str(proc_time)+' min.')
+        print('Execution time: '+str(proc_time)+' min.\n')
 

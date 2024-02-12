@@ -3,7 +3,8 @@
     Helping routines such as multiprocessing-based processes, plotting, and minimal calculations. 
 '''
 
-__all__ = ['plot_random_sequences']
+__author__ = "Carles Cantero Mitjans"
+__all__ = ['plot_random_sequences', 'read_set', 'snrmap']
 
 import vip_hci as vip
 import numpy as np 
@@ -14,6 +15,10 @@ import math
 import os
 import shutil
 from vip_hci.config.utils_conf import pool_map, iterable
+import psutil
+import tensorflow as tf
+from photutils.segmentation import detect_sources
+from photutils import find_peaks
 
 
 def mproc_crop_rescube(res_cube, fwhm, pclist, psize, x, y):
@@ -33,7 +38,7 @@ def mproc_crop_rescube(res_cube, fwhm, pclist, psize, x, y):
                               full_output=False)
         snr_curve.append(snr) 
 
-    return np.array(mlar_seq), np.array(snr_curve)
+    return [np.array(mlar_seq), np.array(snr_curve)]
 
 
 
@@ -53,7 +58,6 @@ def mproc_compute_snr(cube, psf, pa, pxscale, fwhm, pc_eval, data):
     frame = vip.psfsub.pca_annulus(syntcube, pa, pc_eval, annulus_width=3*fwhm, 
                                    r_guess=d, imlib='opencv', interpolation='lanczos4', 
                                    nproc=1)
- 
     x = yx[0][1]
     y = yx[0][0]
     
@@ -195,11 +199,10 @@ def newfolder(folder_name):
     except FileNotFoundError:
         pass
     os.mkdir(folder_name)
-    print('A new folder has been created!')
 
 
-def compute_snrmap(frame, fwhm):
-    return vip.metrics.snrmap(frame, fwhm, nproc=1,verbose=False) 
+def compute_snrmap(frame, fwhm, nproc=1):
+    return vip.metrics.snrmap(frame, fwhm, nproc=nproc,verbose=False) 
 
 def compute_ppf(cube, pa, fwhm, mode='pca', pc=5, drot=1, imlib='opencv'):
     if mode=='medsub':
@@ -217,10 +220,11 @@ def compute_ppf(cube, pa, fwhm, mode='pca', pc=5, drot=1, imlib='opencv'):
     else:
         print('Wrong mode!')
         
-def process_cubes(cubes, pas, fwhms, mode='pca', pc=5, drot=1, imlib='opencv', nproc=5):
+def snrmap(cubes, pas, fwhms, mode='pca', pc=5, drot=1, imlib='opencv', nproc=5):
     if not isinstance(cubes, list):
-        res = compute_ppf(cubes, pas, fwhms, mode, pc, drot, imlib)
-        res = pool_map(nproc, compute_snrmap, iterable(res), iterable(fwhms))
+        ppf    = compute_ppf(cubes, pas, fwhms, mode, pc, drot, imlib)
+        snrmap = compute_snrmap(ppf, fwhms, nproc)
+        return snrmap
     else:
         print('# cubes = ',len(cubes))
         if len(pas)==len(cubes) and len(fwhms)==len(cubes):
@@ -229,25 +233,58 @@ def process_cubes(cubes, pas, fwhms, mode='pca', pc=5, drot=1, imlib='opencv', n
             res = pool_map(nproc, compute_snrmap, iterable(res), iterable(fwhms))
         else:
             print('pas or fwhms do not have same number od cases as cubes')
-    return res
+        return res
 
-def read(target):
+def read_set(foldername, cube_crop_size=300, psf_crop_size=20):
 
-    cube = vip.fits.open_fits(target+'cube', verbose = False)
-    cube = vip.preproc.cube_crop_frames(cube, size=300, verbose = False)
+    cube = vip.fits.open_fits(foldername+'cube', verbose = False)
+    cube = vip.preproc.cube_crop_frames(cube, size=cube_crop_size, verbose = False)
 
     pa = []
-    with open(target+'pa.txt', 'r') as file:
+    with open(foldername+'pa.txt', 'r') as file:
         for line in file:
             pa.append(float(line.strip()))
     pa = np.array(pa)
 
-    psf = vip.fits.open_fits(target+'psf', verbose = False)
-    psf = vip.fm.normalize_psf(psf, size=20, verbose = False)
+    psf = vip.fits.open_fits(foldername+'psf', verbose = False)
+    psf = vip.fm.normalize_psf(psf, size=psf_crop_size, verbose = False)
 
     fwhm = vip.var.fit_2dgaussian(psf, crop=True, cropsize=9, debug=False)
     fwhm = round(float(np.mean([fwhm.fwhm_x.values[0], fwhm.fwhm_y.values[0]])))
-
-    print(target + '  cube='+str(cube.shape))
-    #plot_frames(psf)
     return cube, pa, psf, fwhm
+
+
+def print_system_info():
+    cpu_info = f"Cores= {psutil.cpu_count(logical=False)}, Threads= {psutil.cpu_count()}"
+    gpu_devices = tf.config.experimental.list_physical_devices('GPU')
+    if gpu_devices:
+        print("GPU:")
+        for gpu in gpu_devices:
+            gpu_info = f"    Name: {gpu.name}, Memory: {gpu.memory_limit}, Compute Capability: {tf.test.gpu_device_name()}"
+    else:
+            gpu_info = 'None'
+
+    print('Physical devices detected\n-------------------------')
+    print('CPU: '+cpu_info)
+    print('GPU: '+gpu_info)
+    print('\n')
+
+
+def binary_maps(detmap, thr):
+    segments    = detect_sources(detmap, thr, 1, connectivity=4)
+    coords=[]
+    if segments:
+        binmap = (segments.data != 0)
+        table_peaks = find_peaks(detmap, thr)
+        for i in range(len(table_peaks)):
+            x=table_peaks[i]['x_peak']
+            y=table_peaks[i]['y_peak']
+            coords.append((x,y))
+            ndet = len(table_peaks)
+    else:
+        binmap = np.zeros_like(detmap)
+        ndet=0
+    
+    label = 'Model confidence: '+str(int(thr*100))+'%\nDetections: '+str(ndet)
+    return binmap, label, coords
+

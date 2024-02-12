@@ -60,8 +60,9 @@ class estimate_regimes:
     """
 
 
-    def __init__(self, cube, pa, psf, pc_range, min_aper_rollann=100, alpha=0.05, niter=300, 
-                 gif=False, save=False, nproc=1):
+    def __init__(self, cube, pa, psf, pc_range, min_aper_rollann=100, alpha=0.05, niter=150, 
+                 gif=False, save=False, minsep=1, nproc=1):
+        
         
         self.cube = cube
         self.pa = pa
@@ -74,6 +75,7 @@ class estimate_regimes:
         self.niter = niter
         self.save = save
         self.gif = gif
+        self.minsep = minsep
         self.nproc = nproc
 
 
@@ -131,7 +133,10 @@ class estimate_regimes:
 
     def resels_fullframe(self):
 
-        minsep  = round(self.fwhm)
+        if self.minsep is not 1:
+            minsep = round(self.minsep*self.fwhm)
+        else:
+            minsep  = round(self.fwhm)
         maxsep  = (self.frame.shape[0]/2)-self.fwhm
         self.annulus = np.arange(minsep, maxsep, self.fwhm)
 
@@ -176,9 +181,15 @@ class estimate_regimes:
 
             hw=j
             if lw==hw:
-                ann_name=str(lw)
+                if self.minsep is not 1:
+                    ann_name=str(lw+self.minsep-1)
+                else:
+                    ann_name=str(lw)
             else:
-                ann_name=str(lw)+'-'+str(hw)
+                if self.minsep is not 1:
+                    ann_name=str(lw+self.minsep-1)+'-'+str(hw+self.minsep-1)
+                else:
+                    ann_name=str(lw)+'-'+str(hw)
             self.rolling_annulus_labels.append(ann_name)
             j=i+1
             self.rolling_annulus_values.append(resels_rollann)
@@ -186,6 +197,7 @@ class estimate_regimes:
 
         self.rolling_annulus_table = pd.DataFrame([self.rolling_annulus_labels, self.rolling_annulus_sizes], 
                                                   index=['Annulus [lambda/D].','Apertures']).transpose()
+       
         
 
     def plot_moments(self):
@@ -195,7 +207,9 @@ class estimate_regimes:
         var_rescube, skew_rescube, ekur_rescube =[],[],[]
         for i in range(len(self.rescube)):
             self.frame = self.rescube[i]
+
             self.rolling_annulus()
+
             var_fr, skew_fr, ekur_fr = [],[],[]
             for rollann in self.rolling_annulus_values:
                 var_fr.append(np.var(rollann))
@@ -287,7 +301,10 @@ class estimate_regimes:
         plt.tight_layout()
         if self.save:
             plt.savefig(self.save+'/moments_evolution.png', dpi=300)
-        plt.show()
+            plt.close()
+        else:
+            plt.show()
+            plt.close()
 
 
     def compute_cevr(self, cevr=0.9):
@@ -344,6 +361,7 @@ class estimate_regimes:
         self.plot_percentage()
 
         self.spk_regimes, self.bck_regimes = self.threshold_check(self.percent)
+
         
 
 
@@ -409,7 +427,7 @@ class estimate_regimes:
     def pcapmap_animation(self):
         filenames = []
         for i in range(len(self.m)):
-            plt.title('Iteration='+str(i+1)+' '+ r'$\alpha$='+str(self.alpha), fontsize=10)
+            plt.title('PCA-PMAP\nIteration='+str(i+1)+' '+ r'$\alpha$='+str(self.alpha), fontsize=10)
             plt.imshow(self.m[i], cmap='viridis', vmin = 0, vmax = 1)
             plt.xlabel('Rolling annulus ($\lambda/D$)', fontsize=9)
             plt.ylabel('Principal component', fontsize=9)
@@ -426,7 +444,7 @@ class estimate_regimes:
                 for k in range(self.m[i].shape[1]):
                     if self.m[i][j][k]<=self.alpha:
                         if j==0 and k==0:
-                            plt.scatter(x,y-0.27,marker='*', c='yellow', label=r'$\bar{p}<\alpha$', s=20, edgecolor = 'k', linewidths=0.3)
+                            plt.scatter(x,y-0.27,marker='*', c='yellow', label='Speckle-dominated', s=20, edgecolor = 'k', linewidths=0.3)
                         else:
                             plt.scatter(x,y-0.27,marker='*', c='yellow', s=20, edgecolor = 'k', linewidths=0.3)
                     x = x + 1
@@ -437,7 +455,7 @@ class estimate_regimes:
             filename = 'm_'+str(1)+'_'+str(i+2)+'.png'
             filenames.append(filename)
             
-          
+            plt.legend(loc=2)
             plt.savefig(self.save+filename, bbox_inches='tight', dpi=200)
             plt.close()
             
@@ -482,13 +500,20 @@ class estimate_regimes:
     
 
     def threshold_check(self, vector):
+
+        # indices
         above_indices = [index for index, value in enumerate(vector) if value >= 50]
         below_indices = [index for index, value in enumerate(vector) if value < 50]
+
+        # annulus
+        above_ann = [item+self.minsep for item in above_indices]
+        below_ann = [item+self.minsep for item in below_indices]
         
-        regimes_spk = self.detect_clusters(above_indices)
-        regimes_bck = self.detect_clusters(below_indices)
+        regimes_spk = self.detect_clusters(above_ann)
+        regimes_bck = self.detect_clusters(below_ann)
 
         return regimes_spk, regimes_bck
+    
     
     def detect_clusters(self, indices):
         clusters = []
@@ -505,8 +530,19 @@ class estimate_regimes:
 
         return clusters
 
+    def merge_single_element_sublist(self,A):
+        i = 0
+        while i < len(A) - 1:
+            if len(A[i]) == 1:
+                A[i].extend(A[i+1])
+                del A[i+1]
+            else:
+                i += 1
+        return A
+
     def run(self):
 
+        print('Regimes process running \n-------------------------')
         self.rescube = pool_map(self.nproc, mproc_compute_rescube,self.cube, self.pa_rev, 
                                 self.fwhm, iterable(self.pclist))
         
@@ -514,7 +550,12 @@ class estimate_regimes:
         self.compute_pcapmap(gif=self.gif)
         self.rolling_annulus_labels
 
+        print('Speckle regimes    = ', self.spk_regimes)
+        print('Background regimes = ', str(self.bck_regimes)+'\n')
+
         self.regimes = self.spk_regimes + self.bck_regimes
+        print('Regimes=', self.regimes)
+        self.regimes = self.merge_single_element_sublist(self.regimes)
 
 
 
