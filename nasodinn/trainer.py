@@ -173,6 +173,7 @@ class train:
         self.ngpu = len(tf.config.list_physical_devices('GPU'))
         self.ncpu = len(tf.config.list_physical_devices('CPU'))
 
+        sess = tf.Session()
         tf.compat.v1.logging.set_verbosity(tf.compat.v1.logging.ERROR)
         tf.keras.backend.clear_session()
         graph = tf.compat.v1.get_default_graph()

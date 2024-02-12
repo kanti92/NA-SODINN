@@ -95,7 +95,7 @@ class nasodinn:
                  snr_range=[1,3], pceval=1, nseq_ann=100, ninj=400, train_size=0.7, 
                  batch_size=120, max_epochs=20, patience=3, mindelta=0.001, lrate=0.003, 
                  da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, niter=200, minsep=False,
-                 min_aper_rollann=100, alpha=0.05, foldername='./nasodinn_output', nproc=8):
+                 min_aper_rollann=100, alpha=0.05, foldername=False, save_gif=False, nproc=8):
     
 
         # Checking ADI cube
@@ -252,8 +252,11 @@ class nasodinn:
             self.mindelta = mindelta
 
         # Checking the foldername for training
-        if not isinstance(foldername, str):
-            raise ValueError("Invalid foldername: It is not a string")
+        if foldername is not False:
+            if not isinstance(foldername, str):
+                raise ValueError("Invalid foldername: It is not a string")
+            else:
+                self.foldername = foldername
         else:
             self.foldername = foldername
 
@@ -270,13 +273,14 @@ class nasodinn:
             self.nproc = nproc
 
         self.minsep=minsep
+        self.gif = save_gif
         
         print_system_info()
 
 
     def estimate_noise_regimes(self):
         self.estimate = estimate_regimes(self.cube, self.pa, self.psf, self.pc_range, 
-                                         self.min_aper_rollann, self.alpha, self.niter, True, 
+                                         self.min_aper_rollann, self.alpha, self.niter, self.gif, 
                                          self.foldername, self.minsep, self.nproc)
         self.estimate.run()
 
@@ -318,7 +322,8 @@ class nasodinn:
 
 
         # Create folder where results will be saved
-        newfolder(self.foldername)
+        if self.foldername:
+            newfolder(self.foldername)
 
         # Estimate noise regimes across the FoV
         self.estimate_noise_regimes()
