@@ -555,6 +555,7 @@ class estimate_regimes:
 
         self.regimes = self.spk_regimes + self.bck_regimes
         self.regimes = self.merge_single_element_sublist(self.regimes)
+        self.regimes = [sublist for sublist in self.regimes if sublist]
 
 
 
