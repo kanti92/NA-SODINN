@@ -550,8 +550,8 @@ class estimate_regimes:
         self.compute_pcapmap(gif=self.gif)
         self.rolling_annulus_labels
 
-        print('Speckle regimes (\u03BB/D) = ', self.spk_regimes)
-        print('Background regimes ( \u03BB/D) = ', str(self.bck_regimes)+'\n')
+        print('Speckle regimes (\u03BB/D)    = ', self.spk_regimes)
+        print('Background regimes (\u03BB/D) = ', str(self.bck_regimes)+'\n')
 
         self.regimes = self.spk_regimes + self.bck_regimes
         self.regimes = self.merge_single_element_sublist(self.regimes)

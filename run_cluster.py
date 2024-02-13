@@ -8,11 +8,11 @@ nseq_ann = int(sys.argv[2])
 fov_crop = int(sys.argv[3])
 ninj_reg = int(sys.argv[4])
 minsep   = int(sys.argv[5])
+target   = str(sys.argv[6])
 
 # Dataset
-target       = 'H3_2016_07_19'
-path_data    = '/home/users/c/cantero/datasets/HD4113C/'+target
-path_results = '/home/users/c/cantero/outputs/HD4113C/'
+path_data    = '/home/users/c/canterom/datasets/HD4113C/'+target
+path_results = '/home/users/c/canterom/outputs/HD4113C/'
 cube, pa, psf, fwhm = nasodinn.read_set(path_data, cube_crop_size=fov_crop)
 
 
