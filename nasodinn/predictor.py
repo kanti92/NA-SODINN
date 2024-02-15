@@ -7,7 +7,7 @@ import time
 import numpy as np 
 import vip_hci as vip
 from vip_hci.config.utils_conf import pool_map, iterable
-from .utils import (compute_fwhm, mproc_crop_rescube, normalize)
+from .utils import (compute_fwhm, mproc_crop_rescube, mproc_snr, mproc_crop, normalize, plot_random_sequences)
 
 
 class predict:
@@ -74,6 +74,7 @@ class predict:
         produce C- sequences at inference time.
         '''
         
+        #print('rescube')
         # Compute annular-PCA residual cube with non-reversed parallactic angles
         res_cube=[]
         for pc in self.pclist:
@@ -87,11 +88,39 @@ class predict:
         self.x_inf, self.y_inf = vip.var.get_annulus_segments(data= self.cube[0], inner_radius=sep-self.fwhm/2, 
                                                               width=self.fwhm, nsegm=1, mode='ind')[0]
 
+        #print('mlar')
+        # Multiprocessing: Compute MLAR sequences by cropping square patches
+        self.mlar_inf = pool_map(1, mproc_crop, res_cube, self.patch_size, iterable(self.x_inf), iterable(self.y_inf))
+
+        #print('Snr curves')
+        # Multiprocessing: Compute S/N curves by computing the S/N
+        pcs=[]
+        self.snr_inf =[]
+        for pc in range(len(self.pclist)):
+            #print(pc)
+            res = pool_map(1, mproc_snr, res_cube, self.fwhm, pc, iterable(self.x_inf), iterable(self.y_inf))
+            pcs.append(res)
+        for i in range(len(pcs[0])):
+            Bi = [sublist[i] for sublist in pcs]
+            self.snr_inf.append(Bi)
+
+        # Transform to numpy arrays
+        self.mlar_inf = np.array(self.mlar_inf)
+        self.snr_inf  = np.array(self.snr_inf)
+
+        #plot_random_sequences(n=10, mlar=tuple(self.mlar_inf))
+
+        #print(self.mlar_inf.shape)
+        #print(self.snr_inf.shape)
+
+        '''
         # Multiprocessing: For each pixel, crop a square patch  
         res = pool_map(1, mproc_crop_rescube, res_cube, self.fwhm, self.pclist, 
                        self.patch_size, iterable(self.x_inf), iterable(self.y_inf))
+
         self.mlar_inf = [row[0] for row in res]
         self.snr_inf  = np.array([row[1] for row in res])
+        '''
 
         # Normalize all patch sequences for inference
         self.mlar_inf = normalize(np.array(self.mlar_inf), mode='slice')
@@ -100,7 +129,10 @@ class predict:
 
     def run(self):
 
-        print('Prediction process running \n-------------------------')
+        print(20*'--')
+        print('Predictor process running (regime='+str(self.regime)+')')
+        print(20*'--')
+
         start = time.time()
 
         self.detmap = np.zeros_like(self.cube[0])

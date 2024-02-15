@@ -21,6 +21,24 @@ from photutils.segmentation import detect_sources
 from photutils import find_peaks
 
 
+def mproc_shift(data):
+    return vip.preproc.cube_shift(cube=data[0], shift_x=data[1], shift_y=data[2],
+                                            imlib='opencv', border_mode='reflect', nproc=1)
+
+def mproc_snr(res_cube, fwhm, pc, x, y):
+    return vip.metrics.snr(res_cube[pc], (x, y), fwhm, plot=False, 
+                          verbose=False, exclude_negative_lobes=False, 
+                          full_output=False) 
+
+
+
+def mproc_crop(res_cube, psize, x, y):
+    return vip.preproc.cube_crop_frames(res_cube, size=psize, 
+                                        xy=(x,y), verbose=False)
+
+
+
+
 def mproc_crop_rescube(res_cube, fwhm, pclist, psize, x, y):
     '''
         Function used only for multiprocessing. It is used for
@@ -132,7 +150,7 @@ def normalize(array, mode='slice'):
     return array_reshaped.reshape(n1,n2,n3,n4)
 
 
-def plot_random_sequences(n, mlar=None, label=None):
+def plot_random_sequences(n, mlar=None, label=None, vmin=False, vmax=False):
     
     """
         Function used for plotting random MLAR and S/N samples.
@@ -146,8 +164,12 @@ def plot_random_sequences(n, mlar=None, label=None):
             plot_frames(tuple(mlar[ind]), label='i='+str(ind)+'\nlabel='+str(label[ind]), 
                         label_size=30, axis=False, vmin=0, vmax=1)
         else:
-            plot_frames(tuple(mlar[ind]), label='i='+str(ind), label_size=30, axis=False, 
-                        vmin=0, vmax=1)
+            if vmin==False and vmax==False:
+                plot_frames(tuple(mlar[ind]), label='i='+str(ind), label_size=30, axis=False)
+            else:
+                plot_frames(tuple(mlar[ind]), label='i='+str(ind), label_size=30, axis=False, 
+                        vmin=vmin, vmax=vmax)
+
             
 def compute_fwhm(psf):
     """
@@ -260,7 +282,7 @@ def print_system_info():
     if gpu_devices:
         print("GPU:")
         for gpu in gpu_devices:
-            gpu_info = f"    Name: {gpu.name}, Memory: {gpu.memory_limit}, Compute Capability: {tf.test.gpu_device_name()}"
+            gpu_info = f"    Name: {gpu.name}, Compute Capability: {tf.test.gpu_device_name()}"
     else:
             gpu_info = 'None'
 

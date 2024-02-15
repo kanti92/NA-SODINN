@@ -11,7 +11,7 @@ minsep   = int(sys.argv[5])
 target   = str(sys.argv[6])
 
 # Dataset
-path_data    = '/home/users/c/canterom/datasets/HD4113C/'+target
+path_data    = '/home/users/c/canterom/datasets/HD4113C/'+target+'/'
 path_results = '/home/users/c/canterom/outputs/HD4113C/'
 cube, pa, psf, fwhm = nasodinn.read_set(path_data, cube_crop_size=fov_crop)
 

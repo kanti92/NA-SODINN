@@ -11,7 +11,7 @@ from vip_hci.config.utils_conf import pool_map, iterable
 import time
 from .estimator_fluxes import estimate_fluxes
 from .utils import (compute_fwhm, mproc_compute_rescube_injection, 
-                    normalize, mproc_crop_rescube)
+                    normalize, mproc_crop_rescube, mproc_crop, mproc_snr, mproc_shift)
 
 
 class generate():
@@ -185,11 +185,29 @@ class generate():
         # Randomly grab 10% of pixels in the annulus         
         subset_1_ind = np.random.choice(len(x),int(len(x)*original_samples_rate), replace=False)
 
+
+        # New method 
+        mlar_s1 = pool_map(1, mproc_crop, res_cube, self.patch_size, iterable(x[subset_1_ind]), iterable(y[subset_1_ind]))
+        #print(np.array(mlar_s1).shape)
+        pcs=[]
+        snr_s1 =[]
+        for pc in range(len(self.pclist)):
+            #print(pc)
+            res = pool_map(1, mproc_snr, res_cube, self.fwhm, pc, iterable(x[subset_1_ind]), iterable(y[subset_1_ind]))
+            pcs.append(res)
+        for i in range(len(pcs[0])):
+            Bi = [sublist[i] for sublist in pcs]
+            snr_s1.append(Bi)
+
+
+
+        '''
         # Multiprocessing: For each pixel, crop a square patch 
-        res_subset_1 = pool_map(self.nproc, mproc_crop_rescube, res_cube, self.fwhm, self.pclist, 
+        res_subset_1 = pool_map(5, mproc_crop_rescube, res_cube, self.fwhm, self.pclist, 
                                 self.patch_size, iterable(x[subset_1_ind]), iterable(y[subset_1_ind]))
         mlar_s1 = [row[0] for row in res_subset_1]
         snr_s1  = [row[1] for row in res_subset_1]
+        '''
 
 
         # SUBGROUP-2 ============================================================================
@@ -206,13 +224,29 @@ class generate():
         # Grab 100% of pixels in the annulus
         subset_2_ind = np.random.choice(len(x),int(len(x)*flip_samples_rate), replace=False)
 
+
+        # New method 
+        mlar_s2 = pool_map(1, mproc_crop, res_cube, self.patch_size, iterable(x[subset_2_ind]), iterable(y[subset_2_ind]))
+        #print(np.array(mlar_s2).shape)
+        pcs=[]
+        snr_s2 =[]
+        for pc in range(len(self.pclist)):
+            #print(pc)
+            res = pool_map(1, mproc_snr, res_cube, self.fwhm, pc, iterable(x[subset_2_ind]), iterable(y[subset_2_ind]))
+            pcs.append(res)
+        for i in range(len(pcs[0])):
+            Bi = [sublist[i] for sublist in pcs]
+            snr_s2.append(Bi)
+
+        '''
         # Multiprocessing: For each pixel, crop a square patch 
-        res_subset_2 = pool_map(self.nproc, mproc_crop_rescube, res_cube, self.fwhm, self.pclist, 
+        res_subset_2 = pool_map(5, mproc_crop_rescube, res_cube, self.fwhm, self.pclist, 
                                 self.patch_size, iterable(x[subset_2_ind]), iterable(y[subset_2_ind]))
         mlar_s2 = [row[0] for row in res_subset_2]
         snr_s2  = [row[1] for row in res_subset_2]
+        '''
 
-        
+        #print('start augmentation')
         # DATA AUGMENTATION =====================================================================
         # Compute averages of sequences
         mlar_ann_cminus, snr_ann_cminus = [],[]
@@ -237,13 +271,26 @@ class generate():
             snr_ann_cminus.append(snr_ann_cminus[ind])
 
         # Compute shifts of sequences
+        #l=[]
         for i in range(int(np.round(nseq_ann*self.da_shf_rate))):
             ind = np.random.choice(len(mlar_ann_cminus), 1)[0]
             sx, sy = np.random.uniform(low=-(self.fwhm/3), high=self.fwhm/3, size=2)
+
+            '''
+            l.append([mlar_ann_cminus[ind], sx, sy])
+            snr_ann_cminus.append(snr_ann_cminus[ind])
+            '''
+
             mlar_shift =vip.preproc.cube_shift(cube=mlar_ann_cminus[ind], shift_x=sx, shift_y=sy,
-                                            imlib='opencv', border_mode='reflect')
+                                            imlib='opencv', border_mode='reflect', nproc=1)
+
             mlar_ann_cminus.append(mlar_shift)
             snr_ann_cminus.append(snr_ann_cminus[ind])
+            
+
+        #mlar_shift = pool_map(10, mproc_shift, iterable(l))
+        #print(np.array(mlar_shift).shape)
+        #mlar_ann_cminus = np.concatenate([mlar_ann_cminus, np.array(mlar_shift)])
 
         # Normalize all C- patch sequences
         mlar_ann_cminus = normalize(np.array(mlar_ann_cminus),'slice')
@@ -253,19 +300,32 @@ class generate():
 
     def run(self):
 
-        print('Generation process running \n-------------------------')
+        print(20*'--')
+        print('Generation process running (regime='+str(self.regime)+')')
+        print(20*'--')
+
         start = time.time()
 
         self.mlar_cp, self.mlar_cm =[],[]
         self.snr_cp, self.snr_cm =[],[]
         for sep in self.regime:
+            print(str(sep) + ' \u03BB/D:')
+            t_cminus = time.time()
             res_cm = self.cminus_ann(sep*self.fwhm)
+            end = time.time()
+            proc_time = np.round(int(end-t_cminus)/60, 3)
+            print('\t C- samples: '+str(proc_time)+' min.')
+            t_cplus = time.time()
             res_cp = self.cplus_ann(sep*self.fwhm)
+            end = time.time()
+            proc_time = np.round(int(end-t_cplus)/60, 3)
+            print('\t C+ samples: flux range='+str(self.frange)+', '+str(proc_time)+' min.\n')
+
             self.mlar_cm.append(res_cm[0])
             self.mlar_cp.append(res_cp[0])
             self.snr_cm.append(res_cm[1])
             self.snr_cp.append(res_cp[1])
-            print(str(sep) + ' \u03BB/D: injection flux range='+str(self.frange))
+
         
         self.mlar_cm = np.concatenate(self.mlar_cm)
         self.mlar_cp = np.concatenate(self.mlar_cp)
@@ -274,5 +334,5 @@ class generate():
     
         end = time.time()
         proc_time = np.round(int(end-start)/60, 2)
-        print('Execution time: '+str(proc_time)+' min.\n')
+        print('Total execution time: '+str(proc_time)+' min.\n')
 

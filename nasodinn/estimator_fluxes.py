@@ -1,3 +1,4 @@
+
 import numpy as np
 import pandas as pd
 import vip_hci as vip
@@ -201,6 +202,7 @@ class estimate_fluxes:
                     self.frange = [self.frange[0]-(self.frange[0]/2), self.frange[1]-(self.frange[1]/2)]
                 if self.uprates[-1] < self.lowrates[-1]:
                     self.frange = [self.frange[0]+(self.frange[0]/2), self.frange[1]+(self.frange[1]/2)]
+
 
         # Correct variance
         if self.uprates[-1] > self.lowrates[-1]:

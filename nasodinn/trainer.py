@@ -4,7 +4,7 @@ __author__ = "Carles Cantero Mitjans"
 __all__ = ['train']
 
 from tensorflow.keras.callbacks import EarlyStopping,ModelCheckpoint
-from tensorflow.keras.optimizers.legacy import Adam
+from tensorflow.keras.optimizers import Adam
 import tensorflow as tf
 from tensorflow.python.keras import backend as bk
 from tensorflow import keras
@@ -185,7 +185,11 @@ class train:
 
     def run(self):
         
-        print('Training process running \n-------------------------')
+        
+        print(20*'--')
+        print('Trainer process running')
+        print(20*'--')
+        
         start = time.time()
 
         self.prepare_data()
