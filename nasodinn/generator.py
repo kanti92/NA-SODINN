@@ -3,15 +3,19 @@
 __author__ = "Carles Cantero Mitjans"
 __all__ = ['generate']
 
-import platform
-import psutil
 import vip_hci as vip
 import numpy as np 
 from vip_hci.config.utils_conf import pool_map, iterable
 import time
+import h5py
+from hciplot import plot_frames
+from sklearn.utils import shuffle
+import datetime
 from .estimator_fluxes import estimate_fluxes
-from .utils import (compute_fwhm, mproc_compute_rescube_injection, 
-                    normalize, mproc_crop_rescube, mproc_crop, mproc_snr, mproc_shift)
+from .utils import (compute_fwhm, mproc_compute_rescube_injection,
+                    normalize, mproc_crop_rescube, mproc_crop, mproc_snr,
+                    h5_create_file, h5_create_group, h5_create_dataset, 
+                    h5_fill_dataset)
 
 
 class generate():
@@ -79,7 +83,7 @@ class generate():
 
     def __init__(self, cube, pa, psf, pxscale, regime, patch_size=2, pc_range=[1,12,1], snr_range=[1,3], 
                  pceval=1, nseq_ann=100, ninj=400, da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, 
-                 save=False, nproc=8):
+                 save=False, h5file=False, nproc=8):
 
 
         self.cube        = cube
@@ -101,10 +105,11 @@ class generate():
         self.pceval      = pceval
         self.ninj        = ninj
         self.save        = save
+        self.h5file      = h5file
 
 
 
-    def cplus_ann(self, sep=2, frange=None):
+    def cplus_ann(self, sep=2, frange=None, plot=False, augmentation=False):
     
         '''
             Function that is used to generate C+ sequences (exoplanet) given an annulus, 
@@ -117,17 +122,20 @@ class generate():
         else:
             self.frange = estimate_fluxes(self.cube, self.pa, self.psf, self.pxscale, 
                                           self.snr_range, self.regime, self.pceval, 
-                                          self.ninj,self.save, self.nproc).run(sep)
+                                          self.ninj,self.save, plot, self.nproc).run(sep)
 
         # Compute all pixel coordinates in the annulus
         cx,cy = vip.var.frame_center(self.cube[0])
         x,y = vip.var.get_annulus_segments(data= self.cube[0], inner_radius=sep-self.fwhm/2, 
                                            width=self.fwhm, nsegm=1, mode='ind')[0] 
         
-        if self.nseq_ann=='auto':
-            nseq_ann = int(len(x)*2)
+        if augmentation:
+            nseq_ann = int(np.round(self.nseq_ann*0.5))
         else:
-            nseq_ann = self.nseq_ann
+            if self.nseq_ann=='auto':
+                nseq_ann = int(len(x)*2)
+            else:
+                nseq_ann = self.nseq_ann
 
         # Randomly select pixels 
         xnew, ynew = [],[]
@@ -147,10 +155,30 @@ class generate():
         mlar_ann_cplus = [row[0] for row in res]
         snr_ann_cplus  = [row[1] for row in res]
         
+
+        # Data augmentation
+        if augmentation:
+            for i in range(int(np.round(self.nseq_ann*0.3))):
+                ind_s1, ind_s2 = np.random.choice(len(mlar_ann_cplus),2)
+                mlar_ann_cplus.append(np.mean((mlar_ann_cplus[ind_s1], mlar_ann_cplus[ind_s2]), axis=0))
+                snr_ann_cplus.append(np.mean((snr_ann_cplus[ind_s1], snr_ann_cplus[ind_s2]), axis=0))
+
+            for i in range(int(np.round(self.nseq_ann*0.2))):
+                ind = np.random.choice(len(mlar_ann_cplus), 1)[0]
+                angle = np.random.choice(360,1)[0]
+                ang_rot = angle*np.ones(len(mlar_ann_cplus))
+                mlar_rot = vip.preproc.cube_derotate(mlar_ann_cplus[ind], ang_rot, 
+                                                     border_mode='reflect', imlib='opencv')
+                mlar_ann_cplus.append(mlar_rot)
+                snr_ann_cplus.append(snr_ann_cplus[ind])
+
+
         # Normalize all C+ patch sequences 
         mlar_ann_cplus = normalize(np.array(mlar_ann_cplus), mode='slice')
 
-        return mlar_ann_cplus, snr_ann_cplus
+        labels = np.ones(len(mlar_ann_cplus))
+
+        return mlar_ann_cplus, snr_ann_cplus, labels
         
         
 
@@ -188,11 +216,9 @@ class generate():
 
         # New method 
         mlar_s1 = pool_map(1, mproc_crop, res_cube, self.patch_size, iterable(x[subset_1_ind]), iterable(y[subset_1_ind]))
-        #print(np.array(mlar_s1).shape)
         pcs=[]
         snr_s1 =[]
         for pc in range(len(self.pclist)):
-            #print(pc)
             res = pool_map(1, mproc_snr, res_cube, self.fwhm, pc, iterable(x[subset_1_ind]), iterable(y[subset_1_ind]))
             pcs.append(res)
         for i in range(len(pcs[0])):
@@ -227,11 +253,9 @@ class generate():
 
         # New method 
         mlar_s2 = pool_map(1, mproc_crop, res_cube, self.patch_size, iterable(x[subset_2_ind]), iterable(y[subset_2_ind]))
-        #print(np.array(mlar_s2).shape)
         pcs=[]
         snr_s2 =[]
         for pc in range(len(self.pclist)):
-            #print(pc)
             res = pool_map(1, mproc_snr, res_cube, self.fwhm, pc, iterable(x[subset_2_ind]), iterable(y[subset_2_ind]))
             pcs.append(res)
         for i in range(len(pcs[0])):
@@ -294,43 +318,124 @@ class generate():
 
         # Normalize all C- patch sequences
         mlar_ann_cminus = normalize(np.array(mlar_ann_cminus),'slice')
-        
-        return mlar_ann_cminus, snr_ann_cminus
 
+        labels = np.zeros(len(mlar_ann_cminus))
+        
+        return mlar_ann_cminus, snr_ann_cminus, labels
+        
 
     def run(self):
 
-        print(20*'--')
-        print('Generation process running (regime='+str(self.regime)+')')
-        print(20*'--')
-
         start = time.time()
+        self.regname = 'reg_'+str(self.regime[0])+'_'+str(self.regime[-1])
 
-        self.mlar_cp, self.mlar_cm =[],[]
-        self.snr_cp, self.snr_cm =[],[]
+        # Set the H5 file where training data will be saved
+        if self.h5file:
+            
+            if self.save:
+                h5path = self.save+'/data.h5'
+                h5_create_file(h5path)
+            else:
+                h5path = 'data.h5'
+                h5_create_file(h5path)
+                               
+            h5_create_group(h5path, name=self.regname)
+            h5_create_dataset(h5path, where=self.regname+'/', name='mlar_train', 
+                                shape=(0, len(self.pclist), self.patch_size, self.patch_size), 
+                                maxshape=(None, len(self.pclist), self.patch_size, self.patch_size))
+            h5_create_dataset(h5path, where=self.regname+'/', name='snr_train', 
+                                shape=(0, len(self.pclist)), 
+                                maxshape=(None, len(self.pclist)))
+            h5_create_dataset(h5path, where=self.regname+'/', name='mlar_valid', 
+                                shape=(0, len(self.pclist), self.patch_size, self.patch_size), 
+                                maxshape=(None, len(self.pclist), self.patch_size, self.patch_size))
+            h5_create_dataset(h5path, where=self.regname+'/', name='snr_valid', 
+                                shape=(0, len(self.pclist)), 
+                                maxshape=(None, len(self.pclist)))
+            h5_create_dataset(h5path, where=self.regname+'/', name='labels_train', 
+                                shape=(0,), 
+                                maxshape=(None,))
+            h5_create_dataset(h5path, where=self.regname+'/', name='labels_valid', 
+                                shape=(0,), 
+                                maxshape=(None,))
+        else:
+            self.mlar_cp, self.mlar_cm =[],[]
+            self.snr_cp, self.snr_cm =[],[]
+        
+        ctime = datetime.datetime.now()
+        timenow = ctime.strftime("%H:%M:%S")
+        datenow = ctime.strftime("%Y-%m-%d")
+
+        print(19*'--')
+        msg = '\033[1mGeneration\033[0m running ({}-{} \u03BB/D regime)'.format(self.regime[0], 
+                                                                                self.regime[-1])
+        print(msg)
+        print('Starting time: '+str(datenow)+' ('+str(timenow)+')')
+        print(19*'--')
+
         for sep in self.regime:
+
             print(str(sep) + ' \u03BB/D:')
+
+            # Generate C- class 
             t_cminus = time.time()
             res_cm = self.cminus_ann(sep*self.fwhm)
             end = time.time()
-            proc_time = np.round(int(end-t_cminus)/60, 3)
-            print('\t C- samples: '+str(proc_time)+' min.')
+            proc_time = np.round(int(end-t_cminus)/60, 2)
+            msg = '\t C-: MLAR={} S/N={} t={} min.'.format(res_cm[0].shape, 
+                                                           np.array(res_cm[1]).shape, 
+                                                           proc_time)
+            print(msg)
+
+            # Generate C+ class
             t_cplus = time.time()
-            res_cp = self.cplus_ann(sep*self.fwhm)
+            res_cp = self.cplus_ann(sep*self.fwhm, augmentation=True, plot=False)
             end = time.time()
-            proc_time = np.round(int(end-t_cplus)/60, 3)
-            print('\t C+ samples: flux range='+str(self.frange)+', '+str(proc_time)+' min.\n')
+            proc_time = np.round(int(end-t_cplus)/60, 2)
+            msg = '\t C+: MLAR={} S/N={} t={} min.'.format(res_cp[0].shape, 
+                                                           np.array(res_cp[1]).shape, 
+                                                           proc_time)
+            print(msg)
+            
+            if self.h5file:
+                # Split indices into train & validation
+                ind = np.arange(0,len(res_cp[0]),1)
+                split_index = int(0.7 * len(res_cp[0]))
+                np.random.shuffle(ind)
+                ind_train = ind[:split_index]
+                ind_valid = ind[split_index:]
+    
+                # Fill the H5 file with the training samples
+                for i in ind_train:
+                    h5_fill_dataset(h5path, self.regname+'/', 'mlar_train', res_cp[0][i], mode='mlar')
+                    h5_fill_dataset(h5path, self.regname+'/', 'mlar_train', res_cm[0][i], mode='mlar')
+                    h5_fill_dataset(h5path, self.regname+'/', 'snr_train', np.array(res_cp[1][i]), mode='snr')
+                    h5_fill_dataset(h5path, self.regname+'/', 'snr_train', np.array(res_cm[1][i]), mode='snr')
+                    h5_fill_dataset(h5path, self.regname+'/', 'labels_train', res_cp[2][i], mode='label')
+                    h5_fill_dataset(h5path, self.regname+'/', 'labels_train', res_cm[2][i], mode='label')
 
-            self.mlar_cm.append(res_cm[0])
-            self.mlar_cp.append(res_cp[0])
-            self.snr_cm.append(res_cm[1])
-            self.snr_cp.append(res_cp[1])
+                # Fill the H5 file with the validation samples
+                for i in ind_valid:
+                    h5_fill_dataset(h5path, self.regname+'/', 'mlar_valid', res_cp[0][i], mode='mlar')
+                    h5_fill_dataset(h5path, self.regname+'/', 'mlar_valid', res_cm[0][i], mode='mlar')
+                    h5_fill_dataset(h5path, self.regname+'/', 'snr_valid', np.array(res_cp[1][i]), mode='snr')
+                    h5_fill_dataset(h5path, self.regname+'/', 'snr_valid', np.array(res_cm[1][i]), mode='snr')
+                    h5_fill_dataset(h5path, self.regname+'/', 'labels_valid', res_cp[2][i], mode='label')
+                    h5_fill_dataset(h5path, self.regname+'/', 'labels_valid', res_cm[2][i], mode='label')
 
-        
-        self.mlar_cm = np.concatenate(self.mlar_cm)
-        self.mlar_cp = np.concatenate(self.mlar_cp)
-        self.snr_cm  = np.concatenate(self.snr_cm)
-        self.snr_cp  = np.concatenate(self.snr_cp)
+            else:          
+                self.mlar_cm.append(res_cm[0])
+                self.mlar_cp.append(res_cp[0])
+                self.snr_cm.append(res_cm[1])
+                self.snr_cp.append(res_cp[1])
+            
+
+        if not self.h5file:
+            self.mlar_cm = np.concatenate(self.mlar_cm)
+            self.mlar_cp = np.concatenate(self.mlar_cp)
+            self.snr_cm  = np.concatenate(self.snr_cm)
+            self.snr_cp  = np.concatenate(self.snr_cp)
+
     
         end = time.time()
         proc_time = np.round(int(end-start)/60, 2)

@@ -4,7 +4,13 @@
 '''
 
 __author__ = "Carles Cantero Mitjans"
-__all__ = ['plot_random_sequences', 'read_set', 'snrmap']
+__all__ = ['plot_random_sequences', 
+           'read_set', 
+           'snrmap', 
+           'h5_create_file', 
+           'h5_create_group', 
+           'h5_create_dataset', 
+           'h5_fill_dataset']
 
 import vip_hci as vip
 import numpy as np 
@@ -19,6 +25,8 @@ import psutil
 import tensorflow as tf
 from photutils.segmentation import detect_sources
 from photutils import find_peaks
+from skimage.draw import disk
+import h5py
 
 
 def mproc_shift(data):
@@ -26,6 +34,8 @@ def mproc_shift(data):
                                             imlib='opencv', border_mode='reflect', nproc=1)
 
 def mproc_snr(res_cube, fwhm, pc, x, y):
+
+    #return get_snr(res_cube[pc], y, x, fwhm)
     return vip.metrics.snr(res_cube[pc], (x, y), fwhm, plot=False, 
                           verbose=False, exclude_negative_lobes=False, 
                           full_output=False) 
@@ -35,6 +45,16 @@ def mproc_snr(res_cube, fwhm, pc, x, y):
 def mproc_crop(res_cube, psize, x, y):
     return vip.preproc.cube_crop_frames(res_cube, size=psize, 
                                         xy=(x,y), verbose=False)
+
+def get_snr(frame, y, x, fwhm):
+    yy, xx = disk((y, x), fwhm / 2.)
+    res = [vip.metrics.snr(frame, (x_, y_), fwhm, plot=False, verbose=False,
+               exclude_negative_lobes=False, 
+               full_output=True) for y_, x_
+           in zip(yy, xx)]
+    snr_pixels = np.array(res, dtype=object)[:, -1]
+    # mean of the integrated fluxes (shifting the aperture)
+    return np.mean(snr_pixels)
 
 
 
@@ -309,4 +329,60 @@ def binary_maps(detmap, thr):
     
     label = 'Model confidence: '+str(int(thr*100))+'%\nDetections: '+str(ndet)
     return binmap, label, coords
+
+def h5_create_file(h5name):
+        with h5py.File(h5name, "a") as f:
+            pass 
+
+def h5_create_group(h5name, name, where='/'):
+    path = where + name
+    with h5py.File(h5name, "a") as f:
+        if path in f:
+            del f[path] 
+        f.create_group(path)
+
+def h5_create_dataset(h5name, where, name, shape, maxshape):
+    path = where + name
+    with h5py.File(h5name, "a") as f:
+        if path in f:
+            del f[path] 
+        
+        f.create_dataset(path, shape, maxshape=maxshape, 
+                            chunks=True, dtype=float)
+        
+def h5_fill_dataset(h5name, where, dataset_name, data, mode, reshape=False):
+    path = where + dataset_name
+    with h5py.File(h5name, "a") as f:
+        if mode=='mlar':
+            if reshape:
+                f[path].resize((f[path].shape[0] + 1, 
+                                data.shape[0], 
+                                data.shape[1], 
+                                data.shape[2],
+                                1))
+            else:
+                f[path].resize((f[path].shape[0] + 1, 
+                                data.shape[0], 
+                                data.shape[1], 
+                                data.shape[2]))
+        
+
+        f[path][-1:] = data
+
+        if mode=='snr':
+            if reshape:
+                f[path].resize((f[path].shape[0] + 1,))
+            else:
+                f[path].resize((f[path].shape[0] + 1, 
+                                data.shape[0]))
+            f[path][-1:] = data
+        if mode=='label':
+            f[path].resize((f[path].shape[0] + 1,))
+            f[path][-1:] = data
+
+
+   
+                
+  
+    
 

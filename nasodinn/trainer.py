@@ -9,8 +9,12 @@ import tensorflow as tf
 from tensorflow.python.keras import backend as bk
 from tensorflow import keras
 from sklearn.utils import shuffle
+import h5py
 import numpy as np
 import time
+import datetime
+from .utils import (h5_create_file, h5_create_group, h5_create_dataset, 
+                    h5_fill_dataset)
 
 
 class train:
@@ -52,33 +56,39 @@ class train:
             Default is 0.003.
         save : string
             Path to save outputs.
-        modelname : string 
-            Name of the model to be saved.
     """
 
+        
 
-    def __init__(self, mlar_cp, mlar_cm, snr_cp, snr_cm, train_size=0.7, max_epochs=15, batch_size=120, patience=5, 
-                 mindelta=0.001, lrate=0.003, save=False, modelname='model'):
-
-        self.mlar_cp    = mlar_cp
-        self.mlar_cm    = mlar_cm
-        self.snr_cp     = snr_cp
-        self.snr_cm     = snr_cm
-        self.npcs       = self.mlar_cm.shape[1]
-        self.patch_size = self.mlar_cm.shape[2]
+    def __init__(self, pc_range, patch_size_px, train_size=0.7, max_epochs=15, batch_size=120, patience=5, 
+                 mindelta=0.001, lrate=0.003, h5file=False, savemodel=False, regime=False, mlar_cp=None, 
+                 mlar_cm=None, snr_cp=None, snr_cm=None):
+        
+        self.pc_range   = pc_range
+        self.pclist     = np.arange(pc_range[0], pc_range[1], pc_range[2])
+        self.npcs       = len(self.pclist)
+        self.patch_size = patch_size_px
         self.mlar_shape = (self.npcs, self.patch_size, self.patch_size, 1)
-        self.snr_shape  = (len(snr_cp[0]))
+        self.snr_shape  = (self.npcs)
         self.train_size = train_size
         self.max_epochs = max_epochs
         self.batch_size = batch_size
         self.patience   = patience
         self.mindelta   = mindelta
         self.lrate      = lrate
-        self.save       = save
-        self.modelname  = modelname
+        self.savemodel  = savemodel
+        self.regime     = regime
+        self.h5file     = h5file
+        if not self.h5file:
+            self.mlar_cp    = mlar_cp
+            self.mlar_cm    = mlar_cm
+            self.snr_cp     = snr_cp
+            self.snr_cm     = snr_cm
 
 
-    def prepare_data(self):
+    
+
+    def prepare_data_local(self):
 
         nsamples_total = len(self.mlar_cp)
         nsamples_train = int(self.train_size*nsamples_total)
@@ -132,7 +142,9 @@ class train:
 
 
     def architecture(self):
-        input_mlar = keras.Input(shape=self.mlar_shape)
+        input_mlar = keras.Input(shape=self.mlar_shape, name='mlar_input')
+        input_snr  = keras.Input(shape=self.snr_shape, name='snr_input')
+        self.input =[input_mlar, input_snr]
 
         # 1st CONV-LSTM block 
         x = keras.layers.ConvLSTM2D(filters=40, kernel_size=(3,3), strides=(1,1),
@@ -154,11 +166,10 @@ class train:
         
         # Flatten layer
         x = keras.layers.Flatten(name='Flatten')(x)
+        
 
         # Merge feature maps with S/N curves
-        input_snr  = keras.Input(shape=self.snr_shape)
-        merge      = keras.layers.concatenate([x,input_snr])
-        self.input =[input_mlar, input_snr]
+        merge = keras.layers.concatenate([x,input_snr])
 
         # Last dense layers
         merged = keras.layers.Dense(128)(merge)
@@ -167,6 +178,68 @@ class train:
 
         # Ouput layer
         self.output = keras.layers.Dense(1, activation='sigmoid')(merged)
+
+    
+    def prepare_data_h5(self):
+
+        h5_create_dataset(self.savemodel+'/data.h5', where=self.regname+'/', name='x_train_mlar', 
+                               shape=(0, len(self.pclist), self.patch_size, self.patch_size,1), 
+                               maxshape=(None, len(self.pclist), self.patch_size, self.patch_size, 1))
+        h5_create_dataset(self.savemodel+'/data.h5', where=self.regname+'/', name='x_train_snr', 
+                               shape=(0, len(self.pclist)), 
+                               maxshape=(None, len(self.pclist)))
+        h5_create_dataset(self.savemodel+'/data.h5', where=self.regname+'/', name='y_train', 
+                               shape=(0,), 
+                               maxshape=(None,))
+        h5_create_dataset(self.savemodel+'/data.h5', where=self.regname+'/', name='x_valid_mlar', 
+                               shape=(0, len(self.pclist), self.patch_size, self.patch_size,1), 
+                               maxshape=(None, len(self.pclist), self.patch_size, self.patch_size, 1))
+        h5_create_dataset(self.savemodel+'/data.h5', where=self.regname+'/', name='x_valid_snr', 
+                               shape=(0, len(self.pclist)), 
+                               maxshape=(None, len(self.pclist)))
+        h5_create_dataset(self.savemodel+'/data.h5', where=self.regname+'/', name='y_valid', 
+                               shape=(0,), 
+                               maxshape=(None,))
+        
+        ones,zeros=0,0
+        with h5py.File(self.savemodel+'/data.h5', "a") as f:
+            nsamp = f[self.regname+'/mlar_train'].shape[0]
+            ind_train = np.random.choice(nsamp,nsamp, replace=False)
+            nsamp = f[self.regname+'/mlar_valid'].shape[0]
+            ind_valid = np.random.choice(nsamp,nsamp, replace=False)
+
+            for i in ind_train:
+                mlar = f[self.regname+'/mlar_train'][i]
+                mlar = mlar.reshape(mlar.shape[0], mlar.shape[1], 
+                                    mlar.shape[2],1)
+                snr = f[self.regname+'/snr_train'][i]
+                #snr = snr.reshape(snr.shape[0],)
+                label = f[self.regname+'/labels_train'][i]
+                if label==1: ones+=1
+                if label==0: zeros+=1
+
+                h5_fill_dataset(self.savemodel+'/data.h5', self.regname+'/', 'x_train_mlar', mlar, mode='mlar', reshape=True)
+                h5_fill_dataset(self.savemodel+'/data.h5', self.regname+'/', 'x_train_snr', snr, mode='snr')
+                h5_fill_dataset(self.savemodel+'/data.h5', self.regname+'/', 'y_train', label, mode='label')
+            msg = 'Training samples   = {} ({} C+, {} C-)'.format(len(ind_train), ones, zeros)
+            print(msg)
+        
+            ones,zeros=0,0
+            for i in ind_valid:
+                mlar = f[self.regname+'/mlar_valid'][i]
+                mlar = mlar.reshape(mlar.shape[0], mlar.shape[1], 
+                                    mlar.shape[2],1)
+                snr = f[self.regname+'/snr_valid'][i]
+                #snr = snr.reshape(snr.shape[0],)
+                label = f[self.regname+'/labels_valid'][i]
+                if label==1: ones+=1
+                if label==0: zeros+=1
+
+                h5_fill_dataset(self.savemodel+'/data.h5', self.regname+'/', 'x_valid_mlar', mlar, mode='mlar', reshape=True)
+                h5_fill_dataset(self.savemodel+'/data.h5', self.regname+'/', 'x_valid_snr', snr, mode='snr')
+                h5_fill_dataset(self.savemodel+'/data.h5', self.regname+'/', 'y_valid', label, mode='label')
+            msg = 'Validation samples = {} ({} C+, {} C-)'.format(len(ind_valid), ones, zeros)
+            print(msg)
 
 
     def __configure_machine(self):
@@ -184,19 +257,31 @@ class train:
 
 
     def run(self):
-        
-        
-        print(20*'--')
-        print('Trainer process running')
-        print(20*'--')
-        
+             
         start = time.time()
+        ctime = datetime.datetime.now()
+        timenow = ctime.strftime("%H:%M:%S")
+        datenow = ctime.strftime("%Y-%m-%d")
 
-        self.prepare_data()
+        self.regname = 'reg_'+str(self.regime[0])+'_'+str(self.regime[-1])
+
+        print(19*'--')
+        msg = '\033[1mTrainer\033[0m running ({}-{} \u03BB/D regime)'.format(self.regime[0], 
+                                                                                self.regime[-1])
+        print(msg)
+        print('Starting time: '+str(datenow)+' ('+str(timenow)+')')
+        print(19*'--')
+   
+        if self.h5file:
+            self.prepare_data_h5()
+        else:
+            self.prepare_data_local()
+
         self.__configure_machine()
         self.architecture()
 
-        self.model = keras.Model(inputs=self.input, outputs=self.output, name='SODINN')
+        self.model = keras.Model(inputs=self.input, outputs=self.output, name='NASODINN')
+    
 
         lr_schedule = tf.keras.optimizers.schedules.ExponentialDecay(
                          initial_learning_rate=self.lrate,decay_steps=10000,
@@ -211,13 +296,29 @@ class train:
         mc = ModelCheckpoint('prueba.h5', monitor='val_accuracy', mode='max', 
                             save_best_only=True)
 
-        self.hist = self.model.fit(self.x_train, self.y_train, batch_size=self.batch_size, 
+        print('\nStarting training...')
+        if self.h5file:
+            with h5py.File(self.savemodel+'/data.h5', "a") as f:
+                self.hist = self.model.fit(x={'mlar_input': np.array(f[self.regname+'/x_train_mlar']), 
+                                            'snr_input': np.array(f[self.regname+'/x_train_snr'])}, 
+                                        y=np.array(f[self.regname+'/y_train']), 
+                                        batch_size=self.batch_size, 
+                                        epochs=self.max_epochs,
+                                        initial_epoch=0, 
+                                        verbose=True, 
+                                        validation_data=({'mlar_input': np.array(f[self.regname+'/x_valid_mlar']), 
+                                                        'snr_input': np.array(f[self.regname+'/x_valid_snr'])}, 
+                                                        np.array(f[self.regname+'/y_valid'])),
+                                        callbacks=[early_stopping,mc], 
+                                        shuffle=True)
+        else:
+            self.hist = self.model.fit(self.x_train, self.y_train, batch_size=self.batch_size, 
                             epochs=self.max_epochs,initial_epoch=0, verbose=True, 
                             validation_data=(self.x_valid, self.y_valid),
                             callbacks=[early_stopping,mc], shuffle=True)
-        
-        if self.save:
-            self.model.save(self.save+'/model_'+str(self.modelname)+'.h5')
+            
+        if self.savemodel:
+            self.model.save(self.savemodel+'/nasodinn_model_'+str(self.regname)+'.h5')
         
         end = time.time()
         proc_time = np.round(int(end-start)/60, 2)

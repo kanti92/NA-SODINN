@@ -31,12 +31,12 @@ class nasodinn:
         Parameters
         ----------
         cube : numpy 3D array
-            ADI image sequence. It must already be pre-processed (no bad frames, no bad pixels, 
+            ADI image sequence. It must be pre-processed (no bad frames, no bad pixels, 
             proper frame alignment,...).
         pa : list of floats
             List of parallactic angles associated with the ADI sequence.
         psf : numpy 2D array
-            Instrumental Point Spread Function (PSF) associated with the ADI sequence.
+            Instrumental Point Spread Function (PSF).
         pxscale : float
             Pixel scale (in arcseconds) of the instrument.
         pc_range : list
@@ -95,7 +95,8 @@ class nasodinn:
                  snr_range=[1,3], pceval=1, nseq_ann=100, ninj=400, train_size=0.7, 
                  batch_size=120, max_epochs=20, patience=3, mindelta=0.001, lrate=0.003, 
                  da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, niter=200, minsep=False,
-                 min_aper_rollann=100, alpha=0.05, foldername=False, save_gif=False, nproc=8):
+                 min_aper_rollann=100, alpha=0.05, foldername=False, h5file=False,
+                 save_gif=False, nproc=8):
     
 
         # Checking ADI cube
@@ -274,6 +275,7 @@ class nasodinn:
 
         self.minsep=minsep
         self.gif = save_gif
+        self.h5file = h5file
         
         print_system_info()
 
@@ -290,16 +292,23 @@ class nasodinn:
                                  self.regime, self.patch_size, self.pc_range, 
                                  self.snr_range, self.pceval, self.nseq_ann, 
                                  self.ninj, self.da_rot_rate, self.da_avg_rate, 
-                                 self.da_shf_rate, self.foldername, self.nproc)
+                                 self.da_shf_rate, self.foldername, self.h5file, 
+                                 self.nproc)
         self.generate.run()
     
 
-    def train_model(self, modelname='test'):
-        self.train = train(self.generate.mlar_cp, self.generate.mlar_cm, 
-                            self.generate.snr_cp, self.generate.snr_cm,
-                            self.train_size, self.max_epochs, self.batch_size, 
-                            self.patience, self.mindelta, self.lrate, self.foldername, 
-                            modelname)
+    def train_model(self):
+        if self.h5file:
+            self.train = train(self.pc_range, self.patch_size, self.train_size, 
+                               self.max_epochs, self.batch_size, self.patience, 
+                               self.mindelta, self.lrate, self.h5file, self.foldername, 
+                               self.regime)
+        else:
+            self.train = train(self.pc_range, self.patch_size, self.train_size, 
+                               self.max_epochs, self.batch_size, self.patience, 
+                               self.mindelta, self.lrate, self.h5file, self.foldername, 
+                               self.regime, self.generate.mlar_cp, self.generate.mlar_cm,
+                               self.generate.snr_cp, self.generate.snr_cm)
         self.train.run()
     
 
@@ -308,6 +317,7 @@ class nasodinn:
                                self.regime, self.patch_size, self.pc_range, 
                                self.train.model, self.nproc)
         self.predict.run()
+        self.detmap = self.predict.detmap
         
 
 
@@ -329,8 +339,8 @@ class nasodinn:
         self.estimate_noise_regimes()
 
         first_sep_px = (self.minsep*self.fwhm)-self.fwhm/2
-        last_sep_px= np.max([i for regs in self.estimate.regimes for i in regs])
-        last_sep_px = (last_sep_px*self.fwhm)+self.fwhm/2
+        last_sep_px  = np.max([i for regs in self.estimate.regimes for i in regs])
+        last_sep_px  = (last_sep_px*self.fwhm)+self.fwhm/2
 
         # Train a detection model per regime
         self.separated_maps=[]
@@ -339,7 +349,7 @@ class nasodinn:
             print('Regime = ', self.regime)
 
             self.generate_training()
-            self.train_model(modelname = 'regime_'+str(self.regime[0])+'to'+str(self.regime[-1]))
+            self.train_model()
             self.predict_detmap()
 
             self.separated_maps.append(self.predict.detmap)

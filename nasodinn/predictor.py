@@ -4,6 +4,7 @@ __author__ = "Carles Cantero Mitjans"
 __all__ = ['predict']
 
 import time
+import datetime
 import numpy as np 
 import vip_hci as vip
 from vip_hci.config.utils_conf import pool_map, iterable
@@ -129,11 +130,17 @@ class predict:
 
     def run(self):
 
-        print(20*'--')
-        print('Predictor process running (regime='+str(self.regime)+')')
-        print(20*'--')
-
         start = time.time()
+        ctime = datetime.datetime.now()
+        timenow = ctime.strftime("%H:%M:%S")
+        datenow = ctime.strftime("%Y-%m-%d")
+
+        print(19*'--')
+        msg = '\033[1mPredictor\033[0m running ({}-{} \u03BB/D regime)'.format(self.regime[0], 
+                                                                                self.regime[-1])
+        print(msg)
+        print('Starting time: '+str(datenow)+' ('+str(timenow)+')')
+        print(19*'--')
 
         self.detmap = np.zeros_like(self.cube[0])
         self.check_detections_mlar=[]
@@ -158,7 +165,7 @@ class predict:
 
                 self.detmap[y][x] = scores[i]
 
-                if scores[i]>0.8:
+                if scores[i]>0.9:
                     self.check_detections_mlar.append(self.mlar_inf[i].reshape(self.mlar_inf[i].shape[:-1]))
                     self.check_detections_snr.append(self.snr_inf[i])
 

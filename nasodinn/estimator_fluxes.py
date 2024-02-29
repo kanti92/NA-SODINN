@@ -49,7 +49,7 @@ class estimate_fluxes:
             Path to save outputs
     """
 
-    def __init__(self, cube, pa, psf, pxscale, snr_range, regime, pceval=1, ninj=50, save=False, nproc=1):
+    def __init__(self, cube, pa, psf, pxscale, snr_range, regime, pceval=1, ninj=50, save=False, plot=False, nproc=1):
 
         self.cube      = cube
         self.pa        = pa
@@ -63,6 +63,7 @@ class estimate_fluxes:
         self.pceval    = pceval
         self.ninj      = ninj
         self.save      = save
+        self.plot      = plot
 
 
     def test_frange(self, sep, plot=True):
@@ -121,7 +122,6 @@ class estimate_fluxes:
         self.diff_mean = self.estimated_mean-self.desired_mean
         self.diff_peak  = self.max_snr_bin-self.desired_mean
 
-        
         if plot:
             fig, axs = plt.subplots(1, 3, figsize=(12, 4))
 
@@ -160,6 +160,9 @@ class estimate_fluxes:
                 plt.close()
             else:
                 plt.show()
+                plt.close()
+
+        
 
     def run(self, sep=2):
 
@@ -185,7 +188,7 @@ class estimate_fluxes:
         self.diff_peaks, self.rates, self.uprates, self.lowrates= [],[],[],[]
         while np.abs(self.diff_peak)>0.7 or self.rate<0.5:
 
-            self.test_frange(sep, plot=True)
+            self.test_frange(sep, plot=self.plot)
             
             self.rates.append(np.round(np.abs(self.rate),2))
             self.uprates.append(np.round(np.abs(self.rate_upper),2))
@@ -212,7 +215,7 @@ class estimate_fluxes:
         if self.uprates[-1] == self.lowrates[-1]:
             if self.uprates[-1] > 0.15:
                 self.frange = [self.frange[0]+(self.frange[0]*0.2), self.frange[1]-self.frange[1]*0.2]
-        self.test_frange(sep, plot=True)
+        self.test_frange(sep, plot=self.plot)
 
         return self.frange
 

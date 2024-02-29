@@ -8,6 +8,8 @@ import scipy
 from .utils import normality_test, mproc_compute_rescube, compute_fwhm
 import os
 import imageio
+import datetime
+import time
 
 class estimate_regimes:
 
@@ -542,7 +544,16 @@ class estimate_regimes:
 
     def run(self):
 
-        print('Regimes process running \n-------------------------')
+        start = time.time()
+        ctime = datetime.datetime.now()
+        timenow = ctime.strftime("%H:%M:%S")
+        datenow = ctime.strftime("%Y-%m-%d")
+
+        print(19*'--')
+        print('\033[1mRegimes estimator\033[0m running')
+        print('Starting time: '+str(datenow)+' ('+str(timenow)+')')
+        print(19*'--')
+
         self.rescube = pool_map(self.nproc, mproc_compute_rescube,self.cube, self.pa_rev, 
                                 self.fwhm, iterable(self.pclist))
         
@@ -556,6 +567,10 @@ class estimate_regimes:
         self.regimes = self.spk_regimes + self.bck_regimes
         self.regimes = self.merge_single_element_sublist(self.regimes)
         self.regimes = [sublist for sublist in self.regimes if sublist]
+
+        end = time.time()
+        proc_time = np.round(int(end-start)/60, 2)
+        print('Total execution time: '+str(proc_time)+' min.\n')
 
 
 
