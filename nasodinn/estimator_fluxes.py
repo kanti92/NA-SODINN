@@ -5,6 +5,8 @@ import vip_hci as vip
 import matplotlib.pyplot as plt
 from vip_hci.config.utils_conf import pool_map, iterable
 from .utils import (compute_fwhm, mproc_compute_snr)
+import warnings
+warnings.filterwarnings("ignore")
 
 
 class estimate_fluxes:
@@ -49,7 +51,7 @@ class estimate_fluxes:
             Path to save outputs
     """
 
-    def __init__(self, cube, pa, psf, pxscale, snr_range, regime, pceval=1, ninj=50, save=False, plot=False, nproc=1):
+    def __init__(self, cube, pa, psf, pxscale, snr_range, regime, pceval=1, ninj=50, save=False, plot=False, eval_mode='pca', nproc=1):
 
         self.cube      = cube
         self.pa        = pa
@@ -64,18 +66,19 @@ class estimate_fluxes:
         self.ninj      = ninj
         self.save      = save
         self.plot      = plot
+        self.eval_mode = eval_mode
 
 
-    def test_frange(self, sep, plot=True):
+    def test_frange(self, sep, ninj, plot=True, eval_mode='pca'):
 
         '''
             Routine that evaluates a given flux range of injections in an annulus, and fit better the range 
             according to the S/N didtribution obtained in the data driven process. 
         '''
 
-        # Randomly select the distance (in pxs), angle (in degrees), and the flux (within the tested flux range) of injections 
+        # Randomly select the distance (in pxs), angle (in degrees), and the flux (within the tested flux range)
         fl_th_dis_ann = []
-        for i in range(int(self.ninj)):
+        for i in range(int(ninj)):
             d = np.random.randint(sep-self.fwhm/2,sep+self.fwhm/2,1)[0]
             t = np.random.choice(360,1)[0]
             f = np.random.uniform(self.frange[0], self.frange[1])
@@ -87,13 +90,24 @@ class estimate_fluxes:
 
         # Multiprocessing: Compute S/N values for all injections
         res = pool_map(self.nproc, mproc_compute_snr, self.cube, self.psf, self.pa_rev, self.pxscale, 
-                        self.fwhm, self.pceval, iterable(fl_th_dis_ann))
+                        self.fwhm, self.pceval, iterable(fl_th_dis_ann), eval_mode)
         
         # Produce a different DataFrames with the results of this injection process
         self.table = pd.DataFrame(res, columns=['X','Y', 'Radius','Angle', 'Flux', 'SNR'])
         self.table_range = self.table[(self.table['SNR']>self.snr_range[0]) & (self.table['SNR']<self.snr_range[1])].reset_index()
         self.table_lower = self.table[self.table['SNR']<self.snr_range[0]].reset_index()
         self.table_upper = self.table[self.table['SNR']>self.snr_range[1]].reset_index()
+        
+        # Compute metrics through the new DataFrames
+        self.rate             = len(self.table_range)/len(self.table)
+        self.rate_lower       = len(self.table_lower)/len(self.table)
+        self.rate_upper       = len(self.table_upper)/len(self.table)
+        self.estimated_mean   = np.mean(self.table_range['SNR'])
+        self.desired_mean     = (self.snr_range[1]+self.snr_range[0])/2
+        hist_values, x_values = np.histogram(self.table['SNR'], bins=30)
+        self.max_snr_bin      = x_values[np.argmax(hist_values)]
+        self.diff_mean        = self.estimated_mean-self.desired_mean
+        self.diff_peak        = self.max_snr_bin-self.desired_mean
 
         # Compute the curve fit between the injected fluxes and their S/N values 
         p = np.polyfit(self.table['Flux'], self.table['SNR'], 2)
@@ -102,25 +116,16 @@ class estimate_fluxes:
         ynew = f(xnew) 
 
         # In case a minimum number of injections lies within the S/N range, a new flux range is proposed.
-        # This new range is now defined as 
         if len(self.table_range)>10:
+
             closest_index_to_low  = min(range(len(ynew)), key=lambda i: abs(ynew[i] - self.snr_range[0]))
             closest_index_to_high = min(range(len(ynew)), key=lambda i: abs(ynew[i] - self.snr_range[1]))
-            self.frange = [np.round(xnew[closest_index_to_low],2), np.round(xnew[closest_index_to_high],2)]
-        
-        # Metrics
-        self.rate = len(self.table_range)/len(self.table)
-        self.rate_lower = len(self.table_lower)/len(self.table)
-        self.rate_upper = len(self.table_upper)/len(self.table)
 
-        self.estimated_mean = np.mean(self.table_range['SNR'])
-        self.desired_mean = (self.snr_range[1]+self.snr_range[0])/2
-        
-        hist_values, x_values = np.histogram(self.table['SNR'], bins=30)
-        self.max_snr_bin = x_values[np.argmax(hist_values)]
-
-        self.diff_mean = self.estimated_mean-self.desired_mean
-        self.diff_peak  = self.max_snr_bin-self.desired_mean
+            if closest_index_to_low != closest_index_to_high:
+                self.frange = [np.round(xnew[closest_index_to_low],2), np.round(xnew[closest_index_to_high],2)]
+            else:
+                self.frange = [np.min(self.table_range['Flux'])/2, np.max(self.table_range['Flux'])*2]
+            
 
         if plot:
             fig, axs = plt.subplots(1, 3, figsize=(12, 4))
@@ -162,6 +167,7 @@ class estimate_fluxes:
                 plt.show()
                 plt.close()
 
+   
         
 
     def run(self, sep=2):
@@ -169,7 +175,7 @@ class estimate_fluxes:
         '''
             The main routine. It executes the working flux of the class.
         '''
-        
+        # Compute initial range
         self.cx, self.cy = vip.var.frame_center(self.cube[0])
         mean,std,_,_ = vip.stats.cube_basic_stats(self.cube, region='annulus', radius=self.fwhm/2, 
                                                   xy=(self.cx,self.cy), inner_radius=sep-(self.fwhm/2), 
@@ -178,17 +184,25 @@ class estimate_fluxes:
         self.sigma = np.round(np.mean(std),2)
 
         x = self.snr_range[1]/self.snr_range[0]
-        r = [self.snr_range[0]*init_flux-2*self.sigma, x*self.snr_range[0]*init_flux+self.sigma]
+        r = [self.snr_range[0]*init_flux-7*self.sigma, x*self.snr_range[0]*init_flux+10*self.sigma]
         self.frange = np.copy(r)
+        print('initial:', self.frange)
 
 
         self.diff_peak, self.rate = 1, 0
+        n=0
  
         # Correct bias 
         self.diff_peaks, self.rates, self.uprates, self.lowrates= [],[],[],[]
         while np.abs(self.diff_peak)>0.7 or self.rate<0.5:
 
-            self.test_frange(sep, plot=self.plot)
+            if n>5:
+                break
+
+            if self.rate ==0:
+                self.test_frange(sep, 3*self.ninj, plot=self.plot, eval_mode=self.eval_mode)
+            else:
+                self.test_frange(sep, self.ninj, plot=self.plot, eval_mode=self.eval_mode)
             
             self.rates.append(np.round(np.abs(self.rate),2))
             self.uprates.append(np.round(np.abs(self.rate_upper),2))
@@ -197,16 +211,19 @@ class estimate_fluxes:
 
             if len(self.table_range)>10:
                 if self.rate_lower>0.6:
-                    self.frange = [self.frange[0], self.frange[0]*x]
+                    self.frange = [self.frange[0], self.frange[0]*2*x]
                 if self.rate_upper>0.6:
-                    self.frange = [self.frange[1]/x, self.frange[1]]
+                    self.frange = [self.frange[1]/(2*x), self.frange[1]]
             else:
                 if self.uprates[-1] > self.lowrates[-1]:
                     self.frange = [self.frange[0]-(self.frange[0]/2), self.frange[1]-(self.frange[1]/2)]
                 if self.uprates[-1] < self.lowrates[-1]:
                     self.frange = [self.frange[0]+(self.frange[0]/2), self.frange[1]+(self.frange[1]/2)]
+            n+=1
+            print('next frange:', self.frange)
 
 
+        '''
         # Correct variance
         if self.uprates[-1] > self.lowrates[-1]:
             self.frange = [self.frange[0], self.frange[1]-(self.frange[1]*0.2)]
@@ -215,7 +232,8 @@ class estimate_fluxes:
         if self.uprates[-1] == self.lowrates[-1]:
             if self.uprates[-1] > 0.15:
                 self.frange = [self.frange[0]+(self.frange[0]*0.2), self.frange[1]-self.frange[1]*0.2]
-        self.test_frange(sep, plot=self.plot)
+        self.test_frange(sep, self.ninj, plot=self.plot)
+        '''
 
         return self.frange
 

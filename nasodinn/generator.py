@@ -16,6 +16,8 @@ from .utils import (compute_fwhm, mproc_compute_rescube_injection,
                     normalize, mproc_crop_rescube, mproc_crop, mproc_snr,
                     h5_create_file, h5_create_group, h5_create_dataset, 
                     h5_fill_dataset)
+import warnings
+warnings.filterwarnings("ignore")
 
 
 class generate():
@@ -83,7 +85,7 @@ class generate():
 
     def __init__(self, cube, pa, psf, pxscale, regime, patch_size=2, pc_range=[1,12,1], snr_range=[1,3], 
                  pceval=1, nseq_ann=100, ninj=400, da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, 
-                 save=False, h5file=False, nproc=8):
+                 save=False, h5file=False, eval_mode='pca', nproc=8):
 
 
         self.cube        = cube
@@ -106,6 +108,7 @@ class generate():
         self.ninj        = ninj
         self.save        = save
         self.h5file      = h5file
+        self.eval_mode   = eval_mode
 
 
 
@@ -122,7 +125,8 @@ class generate():
         else:
             self.frange = estimate_fluxes(self.cube, self.pa, self.psf, self.pxscale, 
                                           self.snr_range, self.regime, self.pceval, 
-                                          self.ninj,self.save, plot, self.nproc).run(sep)
+                                          self.ninj,self.save, plot, self.eval_mode, 
+                                          self.nproc).run(sep)
 
         # Compute all pixel coordinates in the annulus
         cx,cy = vip.var.frame_center(self.cube[0])
@@ -389,7 +393,7 @@ class generate():
 
             # Generate C+ class
             t_cplus = time.time()
-            res_cp = self.cplus_ann(sep*self.fwhm, augmentation=True, plot=False)
+            res_cp = self.cplus_ann(sep*self.fwhm, augmentation=True, plot=True)
             end = time.time()
             proc_time = np.round(int(end-t_cplus)/60, 2)
             msg = '\t C+: MLAR={} S/N={} t={} min.'.format(res_cp[0].shape, 

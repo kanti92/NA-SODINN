@@ -80,7 +80,7 @@ def mproc_crop_rescube(res_cube, fwhm, pclist, psize, x, y):
 
 
 
-def mproc_compute_snr(cube, psf, pa, pxscale, fwhm, pc_eval, data):
+def mproc_compute_snr(cube, psf, pa, pxscale, fwhm, pc_eval, data, mode):
     
     '''
         Function used only for multiprocessing. It is used for computing 
@@ -93,14 +93,29 @@ def mproc_compute_snr(cube, psf, pa, pxscale, fwhm, pc_eval, data):
                                                  rad_dists=d, theta=t, full_output=True, 
                                                  verbose=False)
 
-    frame = vip.psfsub.pca_annulus(syntcube, pa, pc_eval, annulus_width=3*fwhm, 
-                                   r_guess=d, imlib='opencv', interpolation='lanczos4', 
-                                   nproc=1)
+    if mode=='pca':
+        frame = vip.psfsub.pca_annulus(syntcube, pa, pc_eval, annulus_width=3*fwhm, 
+                                    r_guess=d, imlib='opencv', interpolation='lanczos4', 
+                                    nproc=1)
+    if mode=='mean':
+        frame = vip.psfsub.median_sub(syntcube, pa, fwhm, asize=fwhm, verbose=False,
+                                      radius_int=(d-1.3*fwhm), imlib='opencv', mode='annular',
+                                      interpolation='lanczos4', nproc=1)
+
+
     x = yx[0][1]
     y = yx[0][0]
     
-    snr = vip.metrics.snr(frame, (x, y), fwhm, plot=False, verbose=False, 
-                          exclude_negative_lobes=False, full_output=False)
+    #snr = vip.metrics.snr(frame, (x, y), fwhm, plot=False, verbose=False, 
+    #                      exclude_negative_lobes=False, full_output=False)
+    
+    yy, xx = disk((y, x), fwhm)
+    res = [vip.metrics.snr(frame, (x_, y_), fwhm, plot=False, verbose=False,
+               exclude_negative_lobes=False, 
+               full_output=True) for y_, x_
+           in zip(yy, xx)]
+    snr_pixels = np.array(res, dtype=object)[:, -1]
+    snr= np.mean(snr_pixels)
 
     return [x, y, d, t, f, snr] 
 

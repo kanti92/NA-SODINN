@@ -11,6 +11,8 @@ from .generator import generate
 from .trainer import train
 from .predictor import predict 
 from .utils import compute_fwhm, newfolder, print_system_info, binary_maps
+import warnings
+warnings.filterwarnings("ignore")
 
 
 class nasodinn:
@@ -96,7 +98,7 @@ class nasodinn:
                  batch_size=120, max_epochs=20, patience=3, mindelta=0.001, lrate=0.003, 
                  da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, niter=200, minsep=False,
                  min_aper_rollann=100, alpha=0.05, foldername=False, h5file=False,
-                 save_gif=False, nproc=8):
+                 save_gif=False, eval_mode='pca', nproc=8):
     
 
         # Checking ADI cube
@@ -258,6 +260,7 @@ class nasodinn:
                 raise ValueError("Invalid foldername: It is not a string")
             else:
                 self.foldername = foldername
+                newfolder(self.foldername)
         else:
             self.foldername = foldername
 
@@ -276,6 +279,7 @@ class nasodinn:
         self.minsep=minsep
         self.gif = save_gif
         self.h5file = h5file
+        self.eval_mode = eval_mode
         
         print_system_info()
 
@@ -293,6 +297,7 @@ class nasodinn:
                                  self.snr_range, self.pceval, self.nseq_ann, 
                                  self.ninj, self.da_rot_rate, self.da_avg_rate, 
                                  self.da_shf_rate, self.foldername, self.h5file, 
+                                 self.eval_mode,
                                  self.nproc)
         self.generate.run()
     
@@ -329,11 +334,6 @@ class nasodinn:
         print('PCA-space   = ', str(self.pc_range))
         print('S/N range   = ', str(self.snr_range))
         print('Samples/ann = ', str(self.nseq_ann)+'\n')
-
-
-        # Create folder where results will be saved
-        if self.foldername:
-            newfolder(self.foldername)
 
         # Estimate noise regimes across the FoV
         self.estimate_noise_regimes()
