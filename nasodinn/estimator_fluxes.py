@@ -186,8 +186,6 @@ class estimate_fluxes:
         x = self.snr_range[1]/self.snr_range[0]
         r = [self.snr_range[0]*init_flux-7*self.sigma, x*self.snr_range[0]*init_flux+10*self.sigma]
         self.frange = np.copy(r)
-        print('initial:', self.frange)
-
 
         self.diff_peak, self.rate = 1, 0
         n=0
@@ -220,20 +218,6 @@ class estimate_fluxes:
                 if self.uprates[-1] < self.lowrates[-1]:
                     self.frange = [self.frange[0]+(self.frange[0]/2), self.frange[1]+(self.frange[1]/2)]
             n+=1
-            print('next frange:', self.frange)
-
-
-        '''
-        # Correct variance
-        if self.uprates[-1] > self.lowrates[-1]:
-            self.frange = [self.frange[0], self.frange[1]-(self.frange[1]*0.2)]
-        if self.uprates[-1] < self.lowrates[-1]:
-            self.frange = [self.frange[0]+(self.frange[0]*0.2), self.frange[1]]
-        if self.uprates[-1] == self.lowrates[-1]:
-            if self.uprates[-1] > 0.15:
-                self.frange = [self.frange[0]+(self.frange[0]*0.2), self.frange[1]-self.frange[1]*0.2]
-        self.test_frange(sep, self.ninj, plot=self.plot)
-        '''
 
         return self.frange
 

@@ -346,8 +346,6 @@ class nasodinn:
         self.separated_maps=[]
         for self.regime in self.estimate.regimes:
 
-            print('Regime = ', self.regime)
-
             self.generate_training()
             self.train_model()
             self.predict_detmap()
