@@ -133,10 +133,10 @@ class characterize():
     def compute_uncertainties(self):
         # Compute uncertanties
         isamples_flat = self.chain[:, int(self.chain.shape[1]//(1/self.burnin)):, :].reshape((-1,3))
-        val_max, conf = vip.fm.confidence(isamples_flat, cfd=68, gaussian_fit=False, verbose=True, 
-                                            save=False, ndig=1, title=True)
+        val_max, conf = vip.fm.confidence(isamples_flat, cfd=68, gaussian_fit=False, verbose=False, 
+                                          save=False, ndig=1, title=True)
         self.mu, self.sigma = vip.fm.confidence(isamples_flat, cfd=68, gaussian_fit=True, verbose=False, 
-                                            save=True, ndig=1, title=True, output_dir=self.foldername+'/')
+                                                save=True, ndig=1, title=True, output_dir=self.foldername+'/')
         
         # stellar centering uncertainty
         cen_unc_indiv = 0.3 #px

@@ -125,7 +125,7 @@ class generate():
         else:
             self.frange = estimate_fluxes(self.cube, self.pa, self.psf, self.pxscale, 
                                           self.snr_range, self.regime, self.pceval, 
-                                          self.ninj,self.save, plot, self.eval_mode, 
+                                          self.ninj,self.save+'/Injection_fluxes', plot, self.eval_mode, 
                                           self.nproc).run(sep)
 
         # Compute all pixel coordinates in the annulus
@@ -337,7 +337,7 @@ class generate():
         if self.h5file:
             
             if self.save:
-                h5path = self.save+'/data.h5'
+                h5path = self.save+'/Detection_map/data.h5'
                 h5_create_file(h5path)
             else:
                 h5path = 'data.h5'

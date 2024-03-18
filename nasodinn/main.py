@@ -301,7 +301,7 @@ class nasodinn:
     def estimate_noise_regimes(self):
         self.estimate = estimate_regimes(self.cube, self.pa, self.psf, self.pc_range, 
                                          self.min_aper_rollann, self.alpha, self.niter, self.gif, 
-                                         self.foldername, self.minsep, self.nproc)
+                                         self.foldername+'/Regimes', self.minsep, self.nproc)
         self.estimate.run()
 
 
@@ -320,12 +320,12 @@ class nasodinn:
         if self.h5file:
             self.train = train(self.pc_range, self.patch_size, self.train_size, 
                                self.max_epochs, self.batch_size, self.patience, 
-                               self.mindelta, self.lrate, self.h5file, self.foldername, 
+                               self.mindelta, self.lrate, self.h5file, self.foldername+'/Models', 
                                self.regime)
         else:
             self.train = train(self.pc_range, self.patch_size, self.train_size, 
                                self.max_epochs, self.batch_size, self.patience, 
-                               self.mindelta, self.lrate, self.h5file, self.foldername, 
+                               self.mindelta, self.lrate, self.h5file, self.foldername+'/Models', 
                                self.regime, self.generate.mlar_cp, self.generate.mlar_cm,
                                self.generate.snr_cp, self.generate.snr_cm)
         self.train.run()
@@ -342,7 +342,7 @@ class nasodinn:
     def characterize_candidates(self):
         self.characterize = characterize(self.cube, self.pa, self.psf, self.pxscale, self.detmap, 
                                          self.threshold, self.max_npeaks, self.pc_range, 
-                                         self.foldername, self.mcmc_nwalkers, self.mcmc_miniter, 
+                                         self.foldername+'/Characterization', self.mcmc_nwalkers, self.mcmc_miniter, 
                                          self.mcmc_iterlimit, self.burnin, self.conv_test, 
                                          self.imlib, self.interpolation, self.svd_mode, self.nproc)
         self.characterize.run()
@@ -379,7 +379,7 @@ class nasodinn:
         
         # Save final detection map
         if self.foldername:
-            vip.fits.write_fits(self.foldername+'/detmap.fits', self.detmap)
+            vip.fits.write_fits(self.foldername+'Detection_map/detmap.fits', self.detmap)
             centre = (self.detmap.shape[1]/2,self.detmap.shape[1]/2)
             plot_frames(self.detmap, cmap='ds9cool', vmin=0, vmax=1, top_colorbar=True, 
                         colorbar_label='Exoplanet detection confidence', colorbar_label_size=11, 
@@ -387,7 +387,7 @@ class nasodinn:
                         ang_legend=False, au_legend=True, ang_scale=True, transparent=False, 
                         label='NA-SODINN\ndetection map', label_pad=10, circle=(centre,centre), 
                         circle_radius=(first_sep_px,last_sep_px), circle_alpha=0.3, label_size=10, dpi=300, 
-                        save=self.foldername+'/detmap.png')
+                        save=self.foldername+'Detection_map/detmap.png')
             
             binmap1, l1, xy1 = binary_maps(self.detmap, 0.5)
             binmap2, l2, xy2 = binary_maps(self.detmap, 0.7)
@@ -396,7 +396,7 @@ class nasodinn:
 
             plot_frames((binmap1, binmap2, binmap3, binmap4), colorbar=False, cmap='ds9cool', show_center=True, 
                         ang_scale=True, label=(l1,l2,l3,l4), au_legend=True, pxscale=self.pxscale, label_size=13, 
-                        horsp=0.01, save=self.foldername+'/binary_maps.png')
+                        horsp=0.01, save=self.foldername+'Detection_map/binary_maps.png')
             
         # Characterize candidates that are deteted over a threshold
         if self.charac_cand:
