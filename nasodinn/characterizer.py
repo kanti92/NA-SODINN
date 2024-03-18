@@ -7,6 +7,8 @@ import numpy as np
 import vip_hci as vip
 from skimage.feature import peak_local_max
 from .utils import compute_fwhm
+import time
+import datetime
 
 
 class characterize():
@@ -117,7 +119,6 @@ class characterize():
         conv_params   = {'conv_test': self.conv_test, 'ac_c': 50,'ac_count_thr': 1,'check_maxgap': 50}
 
         # Start the sampler
-        print('start chain')
         self.chain = vip.fm.mcmc_negfc_sampling(self.cube, self.pa, **obs_params, **algo_params, 
                                                 **negfc_params, initial_state=initial_state, 
                                                 **mcmc_params, **conv_params, display=False, 
@@ -131,7 +132,6 @@ class characterize():
 
     def compute_uncertainties(self):
         # Compute uncertanties
-        print('start uncertainties')
         isamples_flat = self.chain[:, int(self.chain.shape[1]//(1/self.burnin)):, :].reshape((-1,3))
         val_max, conf = vip.fm.confidence(isamples_flat, cfd=68, gaussian_fit=False, verbose=True, 
                                             save=False, ndig=1, title=True)
@@ -155,12 +155,23 @@ class characterize():
 
     def run(self):
 
-        print('entra mas')
+        ctime   = datetime.datetime.now()
+        timenow = ctime.strftime("%H:%M:%S")
+        datenow = ctime.strftime("%Y-%m-%d")
+
+        print(19*'--')
+        msg = '\033[1mCharaterizer\033[0m running'
+        print(msg)
+        print('Starting time: '+str(datenow)+' ('+str(timenow)+')')
+        print(19*'--')
+
+        # Detect first the candidates in the detection map
         candidate_coords = peak_local_max(self.detmap, threshold_abs=self.threshold,
                                           min_distance=int(self.fwhm), 
                                           num_peaks=self.max_npeaks)
         ndet = len(candidate_coords)
 
+        # If there are candidates...
         if ndet>0:
             print('Number of detections: ', ndet)
 
@@ -172,22 +183,25 @@ class characterize():
             self.candidates_flux=[]
             self.candidates_coordinates=[]
 
+            # For each candidate...
             for i in range(ndet):
+                start   = time.time()
                 self.xy = candidate_coords[i][::-1]
-                print('Characterizing candidate at coordinates XY=', self.xy)
 
+                # Compute the optimal PC where S/N is maximized
                 res = vip.psfsub.pca_grid(self.cube, self.pa, fwhm=self.fwhm, 
                                           range_pcs=(self.pc_range[0],self.pc_range[1],self.pc_range[2]), 
                                           source_xy=self.xy, mode='annular', annulus_width=3*self.fwhm, 
-                                          imlib='opencv', interpolation='lanczos4', full_output=True, 
+                                          imlib=self.imlib , interpolation=self.interpolation, full_output=True, 
                                           plot=False, verbose=False)
                 self.pc_opt = res[3]
                 
+                # Apply NEGFC and compute associated uncertainties to each estimate
                 self.firtguess()
                 self.mcmc()
                 self.compute_uncertainties()
 
-                # Final estimations
+                # Append results
                 self.candidates_coordinates.append(self.xy)
                 self.candidates_sep_err.append(self.final_unc[0]*1000) # in mas
                 self.candidates_theta_err.append(self.final_unc[1])
@@ -195,6 +209,13 @@ class characterize():
                 self.candidates_sep.append(self.mu[0]*self.pxscale*1000) # in mas
                 self.candidates_theta.append(self.mu[1])
                 self.candidates_flux.append(self.mu[2])
+
+                end = time.time()
+                proc_time = np.round(int(end-start)/60, 2)
+
+                msg = '\tAngular sep., angle, and flux estimated for candidate at xy= {}  t='.format(tuple(self.xy),
+                                                                                                           proc_time)
+                print(msg)
 
 
         else:

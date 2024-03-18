@@ -386,7 +386,7 @@ class nasodinn:
                         pxscale=self.pxscale,colorbar_ticksize=10, show_center=True, 
                         ang_legend=False, au_legend=True, ang_scale=True, transparent=False, 
                         label='NA-SODINN\ndetection map', label_pad=10, circle=(centre,centre), 
-                        circle_radius=(first_sep_px,last_sep_px), circle_alpha=0.3, label_size=10, dpi=500, 
+                        circle_radius=(first_sep_px,last_sep_px), circle_alpha=0.3, label_size=10, dpi=300, 
                         save=self.foldername+'/detmap.png')
             
             binmap1, l1, xy1 = binary_maps(self.detmap, 0.5)
@@ -398,5 +398,6 @@ class nasodinn:
                         ang_scale=True, label=(l1,l2,l3,l4), au_legend=True, pxscale=self.pxscale, label_size=13, 
                         horsp=0.01, save=self.foldername+'/binary_maps.png')
             
+        # Characterize candidates that are deteted over a threshold
         if self.charac_cand:
             self.characterize_candidates()
