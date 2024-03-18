@@ -10,6 +10,7 @@ from .estimator_regimes import estimate_regimes
 from .generator import generate
 from .trainer import train
 from .predictor import predict 
+from skimage.feature import peak_local_max
 from .utils import compute_fwhm, newfolder, print_system_info, binary_maps
 import warnings
 warnings.filterwarnings("ignore")
@@ -98,7 +99,7 @@ class nasodinn:
                  batch_size=120, max_epochs=20, patience=3, mindelta=0.001, lrate=0.003, 
                  da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, niter=200, minsep=False,
                  min_aper_rollann=100, alpha=0.05, foldername=False, h5file=False,
-                 save_gif=False, eval_mode='pca', nproc=8):
+                 save_gif=False, eval_mode='pca', characterize=False, nproc=8):
     
 
         # Checking ADI cube
@@ -280,6 +281,7 @@ class nasodinn:
         self.gif = save_gif
         self.h5file = h5file
         self.eval_mode = eval_mode
+        self.characterize = characterize
         
         print_system_info()
 
@@ -374,4 +376,99 @@ class nasodinn:
             plot_frames((binmap1, binmap2, binmap3, binmap4), colorbar=False, cmap='ds9cool', show_center=True, 
                         ang_scale=True, label=(l1,l2,l3,l4), au_legend=True, pxscale=self.pxscale, label_size=13, 
                         horsp=0.01, save=self.foldername+'/binary_maps.png')
-    
+            
+
+        if self.characterize:
+
+            candidate_coords = peak_local_max(self.detmap, threshold_abs=0.9,
+                                              min_distance=int(self.fwhm), num_peaks=5)
+            ndet = len(candidate_coords)
+
+            if ndet>0:
+                print('Number of detections: ', ndet)
+                self.candidates_sep_err=[]
+                self.candidates_theta_err=[]
+                self.candidates_flux_err=[]
+                self.candidates_sep=[]
+                self.candidates_theta=[]
+                self.candidates_flux=[]
+                for i in range(ndet):
+                    
+                    xy = candidate_coords[i][::-1]
+                    print('Characterizing candidate at coordinates XY=', xy)
+
+                    print('start pca grid')
+                    res_ann_opt = vip.psfsub.pca_grid(self.cube, self.pa, fwhm=self.fwhm, range_pcs=(1,30,1), 
+                                                    source_xy=xy, mode='annular', annulus_width=3*self.fwhm, 
+                                                    imlib='opencv', interpolation='lanczos4', 
+                                                    full_output=True, plot=True, verbose=False)
+
+                    ncomp_opt = res_ann_opt[3]
+
+                    # Estimate a first guest for the parameters r, PA, and flux
+                    print('start firstguess')
+                    r, theta, f = vip.fm.firstguess(self.cube, self.pa, self.psf, 
+                                                    ncomp=ncomp_opt, planets_xy_coord=[xy], 
+                                                    fwhm=self.fwhm, f_range=None, 
+                                                    annulus_width=3*self.fwhm, aperture_radius=2, 
+                                                    simplex=True, imlib='opencv', interpolation='lanczos4', 
+                                                    plot=False, verbose=False)
+                    
+                    # Configure the MCMC chain using the first guess estimation
+                    obs_params    = {'psfn': self.psf,'fwhm': self.fwhm}
+                    algo_params   = {'algo': vip.psfsub.pca_annulus,'ncomp': ncomp_opt,
+                                     'annulus_width': 3*self.fwhm,'svd_mode': 'lapack',
+                                     'imlib': 'opencv', 'interpolation': 'lanczos4'}
+                    negfc_params  = {'mu_sigma': True,'aperture_radius': 2}
+                    initial_state = np.array([r[0], theta[0], f[0]])
+                    mcmc_params   = {'nwalkers': 100,'niteration_min': 200,'niteration_limit': 3000,
+                                   'bounds': None, 'nproc': int(self.nproc/2)}
+                    conv_params   = {'conv_test': 'ac', 'ac_c': 50,'ac_count_thr': 1,'check_maxgap': 50}
+
+                    # Start the sampler
+                    print('start chain')
+                    self.chain = vip.fm.mcmc_negfc_sampling(self.cube, self.pa, **obs_params, **algo_params, 
+                                                            **negfc_params, initial_state=initial_state, 
+                                                            **mcmc_params, **conv_params, display=False, 
+                                                            verbosity=False, save=False, 
+                                                            output_dir=self.foldername+'/MCMC.png')
+                    
+                    # Corner plot
+                    burnin = 0.3
+                    burned_chain = self.chain[:, int(self.chain.shape[1]//(1/burnin)):, :]
+                    vip.fm.show_corner_plot(burned_chain, save=True, output_dir='self.foldername/')
+
+                    # Compute uncertanties
+                    print('start uncertainties')
+                    isamples_flat = self.chain[:, int(self.chain.shape[1]//(1/burnin)):, :].reshape((-1,3))
+                    val_max, conf = vip.fm.confidence(isamples_flat, cfd=68, gaussian_fit=False, verbose=True, 
+                                                      save=False, ndig=1, title=True)
+                    mu, sigma = vip.fm.confidence(isamples_flat, cfd=68, gaussian_fit=True, verbose=False, 
+                                                      save=True, ndig=1, title=True, output_dir='self.foldername/')
+                    
+                    # stellar centering uncertainty
+                    cen_unc_indiv = 0.3 #px
+                    autocorr_timescale = 5 #n frames
+                    nframes = self.cube.shape[0]
+                    cen_unc = cen_unc_indiv/np.sqrt(nframes/autocorr_timescale) #px
+                    star_unc = np.array([cen_unc*self.pxscale, np.rad2deg(cen_unc/val_max['r']), 0])
+
+                    # Systematic uncertainty
+                    dr_unc = 0.00004 # plate scale uncertainty in arcsec per px
+                    tn_unc = 0.09    # deg
+                    syst_unc = np.array([val_max['r']*dr_unc, tn_unc, 0])
+
+                    # Final uncertainty
+                    final_unc = np.sqrt(np.power(sigma,2) + np.power(star_unc,2) + np.power(syst_unc,2))
+                    
+                    # Final estimations
+                    self.candidates_sep_err.append(final_unc[0]*1000) # in mas
+                    self.candidates_theta_err.append(final_unc[1])
+                    self.candidates_flux_err.append(final_unc[2])
+                    self.candidates_sep.append(mu[0]*self.pxscale*1000) # in mas
+                    self.candidates_theta.append(mu[1])
+                    self.candidates_flux.append(mu[2])
+
+                    
+            else:
+                print('No candidates detected at 0.9 threshold')

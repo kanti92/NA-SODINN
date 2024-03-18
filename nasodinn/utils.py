@@ -321,7 +321,7 @@ def print_system_info():
     else:
             gpu_info = 'None'
 
-    print('Physical devices detected\n-------------------------')
+    print('\nPhysical devices detected\n-------------------------')
     print('CPU: '+cpu_info)
     print('GPU: '+gpu_info)
     print('\n')
