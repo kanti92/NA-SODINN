@@ -11,6 +11,58 @@ from .utils import compute_fwhm
 
 class characterize():
 
+    """
+        Python object for the NA-SODINN exoplanet detection algorithm (Cantero et al. 2023). 
+        
+        Description
+        -----------
+        This class is designed to estimate the astrometry and photometry of all detected candidates 
+        over a detection threshold in the final NA-SODINN detection map. This estimation is performed 
+        through the Negative Fake Companion (NEGFC) algorithm. Note that this characterization module 
+        is not implemented in the published article of NA-SODINN.
+        
+
+        Parameters
+        ----------
+        cube : numpy 3D array
+            ADI image sequence. Must be pre-processed (no bad frames, no bad pixels, etc.).
+        pa : list of floats
+            List of parallactic angles associated with the ADI sequence.
+        psf : numpy 2D array
+            Instrumental Point Spread Function (PSF) associated with the ADI sequence.
+        pxscale : float
+            Pixel scale (in arcseconds) of the instrument.
+        detmap : numpy 2D array
+            NA-SODINN detection map generated through the predictor class.
+        threshold : float
+            Detection threshold over which candidates will be characterized.
+        max_npeaks : integer
+            Maximum number of 
+        foldername : string
+            Folder where results will be saved.
+        mcmc_nwalkers : integer
+            Number of
+        mcmc_miniter : integer
+            Minimum number of
+        mcmc_iterlimit : integer
+            Maximum number of
+        burnin : float
+            Rate of 
+        conv_test : string
+            Convergence test for 
+        imlib : string
+            Image library for
+        interpolation : string
+            Interpolation mode for 
+        svd_mode : string
+            Mode for
+        pc_range : list
+            List of three integers defining the PCA space. The first integer is the first principal component (PC), 
+            the second integer the last PC, and the thrird integer the spacing between PCs.
+        nproc : integer
+            Number of CPU cores for multiprocessing. Default is nproc=1.
+        """
+
 
     def __init__(self, cube, pa, psf, pxscale, detmap, threshold, max_npeaks, 
                  pc_range, foldername, mcmc_nwalkers=100, mcmc_miniter=200, 
@@ -101,8 +153,9 @@ class characterize():
         self.final_unc = np.sqrt(np.power(self.sigma,2) + np.power(self.star_unc,2) + np.power(self.syst_unc,2))
 
 
-    def main(self):
+    def run(self):
 
+        print('entra mas')
         candidate_coords = peak_local_max(self.detmap, threshold_abs=self.threshold,
                                           min_distance=int(self.fwhm), 
                                           num_peaks=self.max_npeaks)
@@ -125,7 +178,7 @@ class characterize():
 
                 res = vip.psfsub.pca_grid(self.cube, self.pa, fwhm=self.fwhm, 
                                           range_pcs=(self.pc_range[0],self.pc_range[1],self.pc_range[2]), 
-                                          source_xy=xy, mode='annular', annulus_width=3*self.fwhm, 
+                                          source_xy=self.xy, mode='annular', annulus_width=3*self.fwhm, 
                                           imlib='opencv', interpolation='lanczos4', full_output=True, 
                                           plot=False, verbose=False)
                 self.pc_opt = res[3]
@@ -145,4 +198,4 @@ class characterize():
 
 
         else:
-            print('No candidates detected at 0.9 threshold')
+            print('No candidates detected at '+str(self.threshold)+' detection threshold')

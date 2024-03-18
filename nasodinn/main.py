@@ -50,8 +50,8 @@ class nasodinn:
             List of two integers defining the desired S/N range of injections. 
             Default is S/N=[1,3].
         pceval : integer
-            Principal component at which S/N values of injections are computed for flux estimation. 
-            Default is pceval=1.
+            [When eval_mode="pca"] Principal component at which S/N values of injections are 
+            computed for flux estimation. Default is pceval=1.
         ninj : integer
             Number of companions to be injected per annulus for flux range estimation. 
             Default is ninj=400.
@@ -345,6 +345,7 @@ class nasodinn:
                                          self.foldername, self.mcmc_nwalkers, self.mcmc_miniter, 
                                          self.mcmc_iterlimit, self.burnin, self.conv_test, 
                                          self.imlib, self.interpolation, self.svd_mode, self.nproc)
+        self.characterize.run()
                                 
 
 

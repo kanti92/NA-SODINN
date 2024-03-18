@@ -319,7 +319,7 @@ def print_system_info():
         for gpu in gpu_devices:
             gpu_info = f"    Name: {gpu.name}, Compute Capability: {tf.test.gpu_device_name()}"
     else:
-            gpu_info = 'None'
+            gpu_info = 'Not detected'
 
     print('\nPhysical devices detected\n-------------------------')
     print('CPU: '+cpu_info)
