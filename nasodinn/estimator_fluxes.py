@@ -133,7 +133,10 @@ class estimate_fluxes:
             axs[0].set_title('S/N distributions of injections')
             axs[0].hist(self.table['SNR'], bins=30, color='cyan', edgecolor='black', label='All injections')
             axs[0].hist(self.table_range['SNR'], bins=30, color='r', edgecolor='black', label='Within S/N')
-            axs[0].set_xlabel('Retrieved S/N over ADI-PCA frame (pc='+str(self.pceval)+')')
+            if self.eval_mode == 'pca':
+                axs[0].set_xlabel('Retrieved S/N over ADI-PCA frame (pc='+str(self.pceval)+')')
+            if self.eval_mode =='mean':
+                axs[0].set_xlabel('Retrieved S/N over ADI-Median frame')
             axs[0].set_ylabel('# injections')
             axs[0].set_xlim(np.min(self.table['SNR']),np.max(self.table['SNR']))
             axs[0].set_ylim(0,np.max(hist_values)+3)
@@ -155,7 +158,10 @@ class estimate_fluxes:
             axs[2].scatter(self.table_range['Flux'], self.table_range['SNR'], c='r', s=6, edgecolors='black', linewidth=1, alpha=0.7, label='Within S/N')
             axs[2].plot(xnew,ynew, color='k', linewidth=2, alpha=0.8, zorder=0, label='Curve fit')
             axs[2].set_xlabel('Flux (ADU)')
-            axs[2].set_ylabel('Retrieved S/N over ADI-PCA frame (pc='+str(self.pceval)+')')
+            if self.eval_mode == 'pca':
+                axs[2].set_ylabel('Retrieved S/N over ADI-PCA frame (pc='+str(self.pceval)+')')
+            if self.eval_mode =='mean':
+                axs[2].set_ylabel('Retrieved S/N over ADI-Median frame')
             axs[2].legend()
 
             plt.tight_layout()

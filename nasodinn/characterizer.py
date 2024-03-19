@@ -9,6 +9,7 @@ from skimage.feature import peak_local_max
 from .utils import compute_fwhm
 import time
 import datetime
+import os
 
 
 class characterize():
@@ -128,15 +129,20 @@ class characterize():
         # Corner plot
         burned_chain = self.chain[:, int(self.chain.shape[1]//(1/self.burnin)):, :]
         vip.fm.show_corner_plot(burned_chain, save=True, output_dir=self.foldername+'/')
+        os.rename('corner_plot.pdf', 'cand_'+str(self.xy)+'corner_plot.pdf')
 
 
     def compute_uncertainties(self):
         # Compute uncertanties
         isamples_flat = self.chain[:, int(self.chain.shape[1]//(1/self.burnin)):, :].reshape((-1,3))
         val_max, conf = vip.fm.confidence(isamples_flat, cfd=68, gaussian_fit=False, verbose=False, 
-                                          save=False, ndig=1, title=True)
+                                          save=False, ndig=1, title=True, plsc=self.pxscale)
+
         self.mu, self.sigma = vip.fm.confidence(isamples_flat, cfd=68, gaussian_fit=True, verbose=False, 
-                                                save=True, ndig=1, title=True, output_dir=self.foldername+'/')
+                                                save=True, ndig=1, title=True,plsc=self.pxscale, 
+                                                output_dir=self.foldername+'/')
+        os.rename(self.foldername+'/confidence.txt', self.foldername+'/cand_'+str(self.xy[0])+'_'+str(self.xy[1])+'_confidence.txt')
+        os.rename(self.foldername+'/confi_hist_gaussfit.pdf', self.foldername+'/cand_'+str(self.xy[0])+'_'+str(self.xy[1])+'gaussfit.pdf')
         
         # stellar centering uncertainty
         cen_unc_indiv = 0.3 #px

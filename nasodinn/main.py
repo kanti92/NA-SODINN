@@ -388,9 +388,9 @@ class nasodinn:
             plot_frames(self.detmap, cmap='ds9cool', vmin=0, vmax=1, top_colorbar=True, 
                         colorbar_label='Exoplanet detection confidence', colorbar_label_size=11, 
                         pxscale=self.pxscale,colorbar_ticksize=10, show_center=True, 
-                        ang_legend=False, au_legend=True, ang_scale=True, transparent=False, 
-                        label='NA-SODINN\ndetection map', label_pad=10, circle=(centre,centre), 
-                        circle_radius=(first_sep_px,last_sep_px), circle_alpha=0.3, label_size=10, dpi=300, 
+                        ang_legend=False, ang_scale=True, transparent=False, 
+                        label='NA-SODINN\ndetection map', label_pad=10, 
+                        label_size=10, dpi=300, 
                         save=self.foldername+'/Detection_map/detmap.png')
             
             binmap1, l1, xy1 = binary_maps(self.detmap, 0.5)
