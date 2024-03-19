@@ -337,7 +337,7 @@ class generate():
         if self.h5file:
             
             if self.save:
-                h5path = self.save+'/Detection_map/data.h5'
+                h5path = self.save+'/Models/data.h5'
                 h5_create_file(h5path)
             else:
                 h5path = 'data.h5'

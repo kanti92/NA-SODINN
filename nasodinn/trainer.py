@@ -201,6 +201,11 @@ class train:
                                shape=(0,), 
                                maxshape=(None,))
         
+        f = h5py.File(self.savemodel+'/data.h5', "a")
+        print(f.keys())
+        print(self.regname)
+        print(f[self.regname].keys())
+
         ones,zeros=0,0
         with h5py.File(self.savemodel+'/data.h5', "a") as f:
             nsamp = f[self.regname+'/mlar_train'].shape[0]
