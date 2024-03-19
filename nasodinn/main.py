@@ -376,7 +376,11 @@ class nasodinn:
             self.separated_maps.append(self.predict.detmap)
 
         self.detmap = sum(self.separated_maps)
-        
+
+        # Mask IWA 
+        self.detmap = vip.var.mask_circle(self.detmap, radius=self.detmap.shape[0]/2, fillwith=np.nan, mode='out')
+        self.detmap = vip.var.mask_circle(self.detmap, radius=self.minsep*self.fwhm, fillwith=np.nan, mode='in')
+
         # Save final detection map
         if self.foldername:
             vip.fits.write_fits(self.foldername+'/Detection_map/detmap.fits', self.detmap)
