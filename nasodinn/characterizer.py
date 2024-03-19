@@ -129,7 +129,7 @@ class characterize():
         # Corner plot
         burned_chain = self.chain[:, int(self.chain.shape[1]//(1/self.burnin)):, :]
         vip.fm.show_corner_plot(burned_chain, save=True, output_dir=self.foldername+'/')
-        os.rename('corner_plot.pdf', 'cand_'+str(self.xy)+'corner_plot.pdf')
+        os.rename(self.foldername+'/corner_plot.pdf', self.foldername+'/cand_'+str(self.xy[0])+'_'+str(self.xy[1])+'_corner_plot.pdf')
 
 
     def compute_uncertainties(self):
@@ -219,7 +219,7 @@ class characterize():
                 end = time.time()
                 proc_time = np.round(int(end-start)/60, 2)
 
-                msg = '\tAngular sep., angle, and flux estimated for candidate at xy= {}  t='.format(tuple(self.xy),
+                msg = '\tAngular sep., angle, and flux estimated for candidate at xy= {}  t={}'.format(tuple(self.xy),
                                                                                                            proc_time)
                 print(msg)
 

@@ -333,7 +333,7 @@ def print_system_info():
 
 
 def binary_maps(detmap, thr):
-    segments    = detect_sources(detmap, thr, 1, connectivity=4)
+    segments  = detect_sources(detmap, thr, 1, connectivity=4)
     coords=[]
     if segments:
         binmap = (segments.data != 0)
@@ -342,12 +342,10 @@ def binary_maps(detmap, thr):
             x=table_peaks[i]['x_peak']
             y=table_peaks[i]['y_peak']
             coords.append((x,y))
-            ndet = len(table_peaks)
     else:
         binmap = np.zeros_like(detmap)
-        ndet=0
     
-    label = 'Model confidence: '+str(int(thr*100))+'%\nDetections: '+str(ndet)
+    label = 'Model confidence: '+str(int(thr*100))
     return binmap, label, coords
 
 def h5_create_file(h5name):
