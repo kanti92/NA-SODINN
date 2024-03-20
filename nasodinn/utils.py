@@ -316,6 +316,19 @@ def read_set(foldername, cube_crop_size=300, psf_crop_size=20):
     return cube, pa, psf, fwhm
 
 
+def save_parameters_to_file(parameters, filename):
+    with open(filename, 'w') as f:
+        f.write(f"DATA parameters\n")
+        f.write(f"----------------\n")
+        for key, value in parameters.items():
+            if value is None and key is None:
+                f.write(f"\n")
+                f.write(f"NA-SODINN parameters\n")
+                f.write(f"---------------------\n")
+            else:
+                f.write(f"{key}: {value}\n")
+
+
 def print_system_info():
     cpu_info = f"Cores= {psutil.cpu_count(logical=False)}, Threads= {psutil.cpu_count()}"
     gpu_devices = tf.config.experimental.list_physical_devices('GPU')

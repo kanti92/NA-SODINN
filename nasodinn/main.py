@@ -11,7 +11,7 @@ from .generator import generate
 from .trainer import train
 from .predictor import predict 
 from .characterizer import characterize 
-from .utils import compute_fwhm, newfolder, print_system_info, binary_maps
+from .utils import compute_fwhm, newfolder, print_system_info, binary_maps, save_parameters_to_file
 import warnings
 warnings.filterwarnings("ignore")
 
@@ -101,7 +101,8 @@ class nasodinn:
                  min_aper_rollann=100, alpha=0.05, foldername=False, h5file=False,
                  save_gif=False, eval_mode='pca', characterize=False,  mcmc_nwalkers=100, 
                  mcmc_miniter=200, mcmc_iterlimit=2000, burnin=0.3, conv_test='ac', threshold=0.9, 
-                 max_npeaks=4, imlib='opencv', interpolation='lanczos4', svd_mode='lapack', nproc=8):
+                 max_npeaks=4, imlib='opencv', interpolation='lanczos4', svd_mode='lapack', 
+                 targetname=None, filter=None, instrument=None, nproc=8):
     
 
         # Checking ADI cube
@@ -294,6 +295,43 @@ class nasodinn:
         self.burnin         = burnin
         self.threshold      = threshold
         self.max_npeaks     = max_npeaks
+        self.targetname     = targetname
+        self.filter         = filter
+        self.instrument     = instrument
+
+        parameters = {
+                      'Target': self.targetname,
+                      'Instrument': self.instrument,
+                      'Filter (band)': self.filter,
+                      'Pixel-scale': self.pxscale,
+                      'Number of frames in the cube': self.cube.shape[0],
+                      'Frame size [px]': self.cube.shape[1],
+                      'Field rotation [deg]': np.round((np.abs(self.pa[-1]-self.pa[0])),2),
+                      'FWHM [px]': self.fwhm,
+                      None : None,
+                      'Minimum samples in rolling annulus': self.min_aper_rollann,
+                      'Significance threshold': self.alpha,
+                      'Number of different resel arrangements per rolling annulus': self.niter,
+                      'Save PCA-pmap gif': self.gif,
+                      'Number of injection/ann at estimating fluxes': self.ninj,
+                      'S/N of injection computed through': self.eval_mode,
+                      'S/N range of injections': self.snr_range,
+                      'PCA range (first mode, last mode, spacing)': self.pc_range,
+                      'Number of sequences/ann to generate': self.nseq_ann,
+                      'Patch size [px]': self.patch_size,
+                      'Inner working angle [px]': self.minsep,
+                      'Augmentation rate for average': self.da_avg_rate,
+                      'Augmentation rate for rotation': self.da_rot_rate,
+                      'Augmentation rate for shift': self.da_shf_rate,
+                      'Save training in H5file': self.h5file,
+                      'Train size rate': self.train_size,
+                      'Batch size': self.batch_size,
+                      'Maximum number of training epochs': self.max_epochs,
+                      'Patience': self.patience,
+                      'Minimum delta': self.mindelta,
+                      'Learning rate': self.lrate,
+                    }
+        save_parameters_to_file(parameters, self.foldername+'/Parameters.txt')
         
         print_system_info()
 

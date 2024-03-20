@@ -179,7 +179,7 @@ class characterize():
 
         # If there are candidates...
         if ndet>0:
-            print('Number of detections: ', ndet)
+            print('Warning! '+str(ndet)+' candidates detected!')
 
             self.candidates_sep_err=[]
             self.candidates_theta_err=[]
@@ -219,7 +219,7 @@ class characterize():
                 end = time.time()
                 proc_time = np.round(int(end-start)/60, 2)
 
-                msg = '\tAngular sep., angle, and flux estimated for candidate at xy= {}  t={}'.format(tuple(self.xy),
+                msg = '\tCandidate at xy= {}  t={} min. done'.format(tuple(self.xy),
                                                                                                            proc_time)
                 print(msg)
 
