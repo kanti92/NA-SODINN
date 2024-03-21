@@ -318,7 +318,7 @@ def read_set(foldername, cube_crop_size=300, psf_crop_size=20):
 
 def save_parameters_to_file(parameters, filename):
     with open(filename, 'w') as f:
-        f.write(f"DATA parameters\n")
+        f.write(f"ADI sequence\n")
         f.write(f"----------------\n")
         for key, value in parameters.items():
             if value is None and key is None:

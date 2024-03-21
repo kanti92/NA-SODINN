@@ -532,6 +532,7 @@ class estimate_regimes:
 
         return clusters
 
+    '''
     def merge_single_element_sublist(self,A):
         i = 0
         while i < len(A) - 1:
@@ -541,6 +542,32 @@ class estimate_regimes:
             else:
                 i += 1
         return A
+    '''
+    
+    def merge_single_element_sublist(self, A):
+        for i in range(len(A)):
+            if len(A[i]) == 1:  # If sublist has only one element
+                value = A[i][0]
+                min_diff = float('inf')
+                closest_index = None
+
+                # Find closest sublist
+                for j in range(len(A)):
+                    if j != i:
+                        for num in A[j]:
+                            diff = abs(num - value)
+                            if diff < min_diff:
+                                min_diff = diff
+                                closest_index = j
+                
+                # Append value to closest sublist
+                A[closest_index].append(value)
+                A[closest_index].sort()
+                
+                # Remove the sublist with only one element
+                del A[i]
+        return A  # Exit after fixing one sublist
+            
 
     def run(self):
 
@@ -565,8 +592,12 @@ class estimate_regimes:
         print('Background regimes (\u03BB/D) = ', str(self.bck_regimes)+'\n')
 
         self.regimes = self.spk_regimes + self.bck_regimes
+        print(self.regimes)
         self.regimes = self.merge_single_element_sublist(self.regimes)
-        self.regimes = [sublist for sublist in self.regimes if sublist]
+        print(self.regimes)
+        self.regimes = [sublist for sublist in self.regimes if len(sublist)>1]
+        print(self.regimes)
+
 
         end = time.time()
         proc_time = np.round(int(end-start)/60, 2)

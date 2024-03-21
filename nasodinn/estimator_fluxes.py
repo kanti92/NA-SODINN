@@ -109,23 +109,49 @@ class estimate_fluxes:
         self.diff_mean        = self.estimated_mean-self.desired_mean
         self.diff_peak        = self.max_snr_bin-self.desired_mean
 
+
         # Compute the curve fit between the injected fluxes and their S/N values 
         p = np.polyfit(self.table['Flux'], self.table['SNR'], 2)
         f = np.poly1d(p)
         xnew = np.linspace(np.min(self.table['Flux']), np.max(self.table['Flux']), 1000)
         ynew = f(xnew) 
 
+
         # In case a minimum number of injections lies within the S/N range, a new flux range is proposed.
-        if len(self.table_range)>10:
+        if len(self.table_range)>20:
+            #print('entra 1')
 
-            closest_index_to_low  = min(range(len(ynew)), key=lambda i: abs(ynew[i] - self.snr_range[0]))
-            closest_index_to_high = min(range(len(ynew)), key=lambda i: abs(ynew[i] - self.snr_range[1]))
+            if self.rate_upper<0.1 and self.rate_lower>0.5:
+                #print('entra 1.1')
+                self.frange = [self.frange[0]*2, self.frange[1]*2]
+                self.n=0
+                self.m=+1
 
-            if closest_index_to_low != closest_index_to_high:
-                self.frange = [np.round(xnew[closest_index_to_low],2), np.round(xnew[closest_index_to_high],2)]
+            elif self.rate_lower<0.1 and self.rate_upper>0.5:
+                #print('entra 1.2')
+                self.frange = [self.frange[0]/2, self.frange[1]/2]
+                self.n=0
+                self.m=+1
+
             else:
-                self.frange = [np.min(self.table_range['Flux'])/2, np.max(self.table_range['Flux'])*2]
+                #print('entra 1.3')
+                closest_index_to_low  = min(range(len(ynew)), key=lambda i: abs(ynew[i] - self.snr_range[0]))
+                closest_index_to_high = min(range(len(ynew)), key=lambda i: abs(ynew[i] - self.snr_range[1]))
+
+                if closest_index_to_low != closest_index_to_high:
+                    self.frange = [np.round(xnew[closest_index_to_low],2), np.round(xnew[closest_index_to_high],2)]
+                else:
+                    self.frange = [np.min(self.table_range['Flux'])/2, np.max(self.table_range['Flux'])*2]
             
+        else:
+            #print('entra 2')
+            if self.rate_upper > self.rate_lower:
+                #print('entra 2.1')
+                self.frange = [self.frange[0]-(self.frange[0]/2), self.frange[1]-(self.frange[1]/2)]
+            if self.rate_upper < self.rate_lower:
+                #print('entra 2.2')
+                self.frange = [self.frange[0]+(self.frange[0]/2), self.frange[1]+(self.frange[1]/2)]
+
 
         if plot:
             fig, axs = plt.subplots(1, 3, figsize=(12, 4))
@@ -190,20 +216,29 @@ class estimate_fluxes:
         self.sigma = np.round(np.mean(std),2)
 
         x = self.snr_range[1]/self.snr_range[0]
-        r = [self.snr_range[0]*init_flux-7*self.sigma, x*self.snr_range[0]*init_flux+10*self.sigma]
+
+        fluxmin = self.snr_range[0]*init_flux-7*self.sigma
+        fluxmax = x*self.snr_range[0]*init_flux+15*self.sigma
+
+        if fluxmin<0:
+            fluxmin=0
+
+        r = [fluxmin, fluxmax]
         self.frange = np.copy(r)
+        print('Initial: ', self.frange)
 
         self.diff_peak, self.rate = 1, 0
-        n=0
+        self.n=0
+        self.m=0
  
         # Correct bias 
         self.diff_peaks, self.rates, self.uprates, self.lowrates= [],[],[],[]
         while np.abs(self.diff_peak)>0.7 or self.rate<0.5:
 
-            if n>5:
+            if self.n>5 or self.m>4:
                 break
 
-            if self.rate ==0:
+            if self.n ==0:
                 self.test_frange(sep, 3*self.ninj, plot=self.plot, eval_mode=self.eval_mode)
             else:
                 self.test_frange(sep, self.ninj, plot=self.plot, eval_mode=self.eval_mode)
@@ -212,18 +247,9 @@ class estimate_fluxes:
             self.uprates.append(np.round(np.abs(self.rate_upper),2))
             self.lowrates.append(np.round(np.abs(self.rate_lower),2))
             self.diff_peaks.append(np.round(self.diff_peak,2))
+            self.n+=1
 
-            if len(self.table_range)>10:
-                if self.rate_lower>0.6:
-                    self.frange = [self.frange[0], self.frange[0]*2*x]
-                if self.rate_upper>0.6:
-                    self.frange = [self.frange[1]/(2*x), self.frange[1]]
-            else:
-                if self.uprates[-1] > self.lowrates[-1]:
-                    self.frange = [self.frange[0]-(self.frange[0]/2), self.frange[1]-(self.frange[1]/2)]
-                if self.uprates[-1] < self.lowrates[-1]:
-                    self.frange = [self.frange[0]+(self.frange[0]/2), self.frange[1]+(self.frange[1]/2)]
-            n+=1
+            print('Testing: ',self.frange)
 
         return self.frange
 

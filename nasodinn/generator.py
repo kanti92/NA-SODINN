@@ -396,8 +396,8 @@ class generate():
             res_cp = self.cplus_ann(sep*self.fwhm, augmentation=True, plot=True)
             end = time.time()
             proc_time = np.round(int(end-t_cplus)/60, 2)
-            msg = '\t C+: MLAR={} S/N={} t={} min.'.format(res_cp[0].shape, 
-                                                           np.array(res_cp[1]).shape, 
+            msg = '\t C+: MLAR={} S/N={} Inj.fluxes={} t={} min.'.format(res_cp[0].shape, 
+                                                           np.array(res_cp[1]).shape, self.frange,
                                                            proc_time)
             print(msg)
             

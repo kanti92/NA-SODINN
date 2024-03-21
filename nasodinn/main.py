@@ -39,7 +39,7 @@ class nasodinn:
         pa : list of floats
             List of parallactic angles associated with the ADI sequence.
         psf : numpy 2D array
-            Instrumental Point Spread Function (PSF).
+            Instrumental Point Spread Function (PSF). It must be normalized.
         pxscale : float
             Pixel scale (in arcseconds) of the instrument.
         pc_range : list
@@ -102,7 +102,7 @@ class nasodinn:
                  save_gif=False, eval_mode='pca', characterize=False,  mcmc_nwalkers=100, 
                  mcmc_miniter=200, mcmc_iterlimit=2000, burnin=0.3, conv_test='ac', threshold=0.9, 
                  max_npeaks=4, imlib='opencv', interpolation='lanczos4', svd_mode='lapack', 
-                 targetname=None, filter=None, instrument=None, nproc=8):
+                 targetname=None, filter=None, instrument=None, obsdate=None, nproc=8):
     
 
         # Checking ADI cube
@@ -190,7 +190,7 @@ class nasodinn:
             raise ValueError("Invalid snr_range: It is not a list of two non-negative integers")
         elif len(snr_range) != 2:
             raise ValueError("Invalid snr_range: It is not a list of two non-negative integers")
-        elif not all(isinstance(val, int) and val >= 0 for val in snr_range):
+        elif not all(val >= 0 for val in snr_range):
             raise ValueError("Invalid snr_range: It is not a list of two non-negative integers")
         else:
             if not snr_range[0] < snr_range[1]:
@@ -298,11 +298,13 @@ class nasodinn:
         self.targetname     = targetname
         self.filter         = filter
         self.instrument     = instrument
+        self.obsdate        = obsdate
 
         parameters = {
                       'Target': self.targetname,
                       'Instrument': self.instrument,
                       'Filter (band)': self.filter,
+                      'Observation date': self.obsdate,
                       'Pixel-scale': self.pxscale,
                       'Number of frames in the cube': self.cube.shape[0],
                       'Frame size [px]': self.cube.shape[1],
@@ -331,7 +333,7 @@ class nasodinn:
                       'Minimum delta': self.mindelta,
                       'Learning rate': self.lrate,
                     }
-        save_parameters_to_file(parameters, self.foldername+'/Parameters.txt')
+        save_parameters_to_file(parameters, self.foldername+'/report.txt')
         
         print_system_info()
 
