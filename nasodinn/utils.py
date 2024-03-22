@@ -106,9 +106,10 @@ def mproc_compute_snr(cube, psf, pa, pxscale, fwhm, pc_eval, data, mode):
     x = yx[0][1]
     y = yx[0][0]
     
-    #snr = vip.metrics.snr(frame, (x, y), fwhm, plot=False, verbose=False, 
-    #                      exclude_negative_lobes=False, full_output=False)
+    snr = vip.metrics.snr(frame, (x, y), fwhm, plot=False, verbose=False, 
+                          exclude_negative_lobes=False, full_output=False)
     
+    '''
     yy, xx = disk((y, x), fwhm)
     res = [vip.metrics.snr(frame, (x_, y_), fwhm, plot=False, verbose=False,
                exclude_negative_lobes=False, 
@@ -116,6 +117,7 @@ def mproc_compute_snr(cube, psf, pa, pxscale, fwhm, pc_eval, data, mode):
            in zip(yy, xx)]
     snr_pixels = np.array(res, dtype=object)[:, -1]
     snr= np.mean(snr_pixels)
+    '''
 
     return [x, y, d, t, f, snr] 
 
@@ -398,7 +400,7 @@ def h5_fill_dataset(h5name, where, dataset_name, data, mode, reshape=False):
                                 data.shape[2]))
         
 
-        f[path][-1:] = data
+            f[path][-1:] = data
 
         if mode=='snr':
             if reshape:

@@ -545,16 +545,17 @@ class estimate_regimes:
     '''
     
     def merge_single_element_sublist(self, A):
-        for i in range(len(A)):
-            if len(A[i]) == 1:  # If sublist has only one element
-                value = A[i][0]
+        A_copy = A[:]  # Make a copy of the list
+        for i in range(len(A_copy)):
+            if len(A_copy[i]) == 1:  # If sublist has only one element
+                value = A_copy[i][0]
                 min_diff = float('inf')
                 closest_index = None
 
                 # Find closest sublist
-                for j in range(len(A)):
+                for j in range(len(A_copy)):
                     if j != i:
-                        for num in A[j]:
+                        for num in A_copy[j]:
                             diff = abs(num - value)
                             if diff < min_diff:
                                 min_diff = diff
@@ -566,6 +567,7 @@ class estimate_regimes:
                 
                 # Remove the sublist with only one element
                 del A[i]
+
         return A  # Exit after fixing one sublist
             
 

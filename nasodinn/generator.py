@@ -8,6 +8,7 @@ import numpy as np
 from vip_hci.config.utils_conf import pool_map, iterable
 import time
 import h5py
+import matplotlib.pyplot as plt 
 from hciplot import plot_frames
 from sklearn.utils import shuffle
 import datetime
@@ -408,7 +409,7 @@ class generate():
                 np.random.shuffle(ind)
                 ind_train = ind[:split_index]
                 ind_valid = ind[split_index:]
-    
+
                 # Fill the H5 file with the training samples
                 for i in ind_train:
                     h5_fill_dataset(h5path, self.regname+'/', 'mlar_train', res_cp[0][i], mode='mlar')
@@ -419,13 +420,13 @@ class generate():
                     h5_fill_dataset(h5path, self.regname+'/', 'labels_train', res_cm[2][i], mode='label')
 
                 # Fill the H5 file with the validation samples
-                for i in ind_valid:
-                    h5_fill_dataset(h5path, self.regname+'/', 'mlar_valid', res_cp[0][i], mode='mlar')
-                    h5_fill_dataset(h5path, self.regname+'/', 'mlar_valid', res_cm[0][i], mode='mlar')
-                    h5_fill_dataset(h5path, self.regname+'/', 'snr_valid', np.array(res_cp[1][i]), mode='snr')
-                    h5_fill_dataset(h5path, self.regname+'/', 'snr_valid', np.array(res_cm[1][i]), mode='snr')
-                    h5_fill_dataset(h5path, self.regname+'/', 'labels_valid', res_cp[2][i], mode='label')
-                    h5_fill_dataset(h5path, self.regname+'/', 'labels_valid', res_cm[2][i], mode='label')
+                for j in ind_valid:
+                    h5_fill_dataset(h5path, self.regname+'/', 'mlar_valid', res_cp[0][j], mode='mlar')
+                    h5_fill_dataset(h5path, self.regname+'/', 'mlar_valid', res_cm[0][j], mode='mlar')
+                    h5_fill_dataset(h5path, self.regname+'/', 'snr_valid', np.array(res_cp[1][j]), mode='snr')
+                    h5_fill_dataset(h5path, self.regname+'/', 'snr_valid', np.array(res_cm[1][j]), mode='snr')
+                    h5_fill_dataset(h5path, self.regname+'/', 'labels_valid', res_cp[2][j], mode='label')
+                    h5_fill_dataset(h5path, self.regname+'/', 'labels_valid', res_cm[2][j], mode='label')
 
             else:          
                 self.mlar_cm.append(res_cm[0])
