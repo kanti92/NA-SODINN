@@ -414,6 +414,46 @@ def h5_fill_dataset(h5name, where, dataset_name, data, mode, reshape=False):
             f[path][-1:] = data
 
 
+def get_data_h5(folder, regime=[7,8], set='train', group=None, plot='mlar', n=20, print_label=False):
+    file = h5py.File(folder+'/Models/data.h5')
+    inn = str(regime[0])
+    out = str(regime[1])
+
+    mlar   = np.array(file['reg_'+inn+'_'+out+'/mlar_'+set])
+    snr    = np.array(file['reg_'+inn+'_'+out+'/snr_'+set])
+    label  = np.array(file['reg_'+inn+'_'+out+'/labels_'+set])
+
+    if group=='c+':
+        idx_cplus  = [index for index, value in enumerate(label) if value == 1]
+        mlar  = mlar[idx_cplus]
+        snr   = snr[idx_cplus]
+        label = label[idx_cplus]
+
+    elif group=='c-':
+        idx_cminus = [index for index, value in enumerate(label) if value == 0]
+        mlar  = mlar[idx_cminus]
+        snr   = snr[idx_cminus]
+        label = label[idx_cminus]
+    
+    else:
+        pass
+
+    if plot:
+        for i in range(n):
+            if plot=='mlar' or plot=='all':
+                plot_frames(mlar[i])
+            if plot=='snr'or plot=='all':
+                plt.figure(dpi=50)
+                plt.plot(snr[i], marker='o')
+                plt.ylabel('S/N')
+                plt.xlabel('PCs')
+                plt.show()
+            if print_label==True or plot=='all':
+                print(label[i])
+    
+    return mlar, snr, label
+
+
    
                 
   
