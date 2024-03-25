@@ -98,7 +98,7 @@ class characterize():
         res = vip.fm.firstguess(self.cube, self.pa, self.psf, 
                                 ncomp=self.pc_opt, planets_xy_coord=[self.xy], 
                                 fwhm=self.fwhm, f_range=None, 
-                                annulus_width=3*self.fwhm, aperture_radius=2, 
+                                annulus_width=1*self.fwhm, aperture_radius=1, 
                                 simplex=True, imlib=self.imlib, 
                                 interpolation=self.interpolation, 
                                 plot=False, verbose=False)
@@ -165,12 +165,6 @@ class characterize():
         timenow = ctime.strftime("%H:%M:%S")
         datenow = ctime.strftime("%Y-%m-%d")
 
-        print(19*'--')
-        msg = '\033[1mCharaterizer\033[0m running'
-        print(msg)
-        print('Starting time: '+str(datenow)+' ('+str(timenow)+')')
-        print(19*'--')
-
         # Detect first the candidates in the detection map
         candidate_coords = peak_local_max(self.detmap, threshold_abs=self.threshold,
                                           min_distance=int(self.fwhm), 
@@ -179,7 +173,14 @@ class characterize():
 
         # If there are candidates...
         if ndet>0:
-            print('Warning! '+str(ndet)+' candidates detected!')
+            print('\nWarning! '+str(ndet)+' candidates detected!\n')
+
+            print(19*'--')
+            msg = '\033[1mCharaterizer\033[0m running'
+            print(msg)
+            print('Starting time: '+str(datenow)+' ('+str(timenow)+')')
+            print(19*'--')
+
 
             self.candidates_sep_err=[]
             self.candidates_theta_err=[]
@@ -194,10 +195,13 @@ class characterize():
                 start   = time.time()
                 self.xy = candidate_coords[i][::-1]
 
+                msg = '\tCharacterizing candidate located at xy= {}.'.format(tuple(self.xy))
+                print(msg)
+
                 # Compute the optimal PC where S/N is maximized
                 res = vip.psfsub.pca_grid(self.cube, self.pa, fwhm=self.fwhm, 
                                           range_pcs=(self.pc_range[0],self.pc_range[1],self.pc_range[2]), 
-                                          source_xy=self.xy, mode='annular', annulus_width=3*self.fwhm, 
+                                          source_xy=self.xy, mode='annular', annulus_width=1*self.fwhm, 
                                           imlib=self.imlib , interpolation=self.interpolation, full_output=True, 
                                           plot=False, verbose=False)
                 self.pc_opt = res[3]
@@ -219,9 +223,7 @@ class characterize():
                 end = time.time()
                 proc_time = np.round(int(end-start)/60, 2)
 
-                msg = '\tCandidate at xy= {}  t={} min. done'.format(tuple(self.xy),
-                                                                                                           proc_time)
-                print(msg)
+               
 
 
         else:
