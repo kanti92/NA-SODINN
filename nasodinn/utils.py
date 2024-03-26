@@ -299,23 +299,31 @@ def snrmap(cubes, pas, fwhms, mode='pca', pc=5, drot=1, imlib='opencv', nproc=5)
             print('pas or fwhms do not have same number od cases as cubes')
         return res
 
-def read_set(foldername, cube_crop_size=300, psf_crop_size=20):
+def read_set(foldername, cube_crop_size=300, psf_crop_size=20, drop=False):
 
     cube = vip.fits.open_fits(foldername+'cube', verbose = False)
     cube = vip.preproc.cube_crop_frames(cube, size=cube_crop_size, verbose = False)
+    if drop:
+        nframes = cube.shape[0]
+        ind = np.arange(0,nframes,drop)
+        cube = cube[ind]
+        print('Cube has been reduce. New shape: ', cube.shape)
+
 
     pa = []
     with open(foldername+'pa.txt', 'r') as file:
         for line in file:
             pa.append(float(line.strip()))
     pa = np.array(pa)
+    if drop:
+        pa = pa[ind]
 
     psf = vip.fits.open_fits(foldername+'psf', verbose = False)
-    psf = vip.fm.normalize_psf(psf, size=psf_crop_size, verbose = False)
+    psfn = vip.fm.normalize_psf(psf, size=psf_crop_size, verbose = False)
 
-    fwhm = vip.var.fit_2dgaussian(psf, crop=True, cropsize=9, debug=False)
+    fwhm = vip.var.fit_2dgaussian(psfn, crop=True, cropsize=9, debug=False)
     fwhm = round(float(np.mean([fwhm.fwhm_x.values[0], fwhm.fwhm_y.values[0]])))
-    return cube, pa, psf, fwhm
+    return cube, pa, psf, psfn, fwhm
 
 
 def save_parameters_to_file(parameters, filename):

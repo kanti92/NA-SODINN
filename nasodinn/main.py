@@ -98,7 +98,7 @@ class nasodinn:
                  snr_range=[1,3], pceval=1, nseq_ann=100, ninj=400, train_size=0.7, 
                  batch_size=120, max_epochs=20, patience=3, mindelta=0.001, lrate=0.003, 
                  da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, niter=200, minsep=False,
-                 min_aper_rollann=100, alpha=0.05, foldername=False, h5file=False,
+                 min_aper_rollann=100, alpha=0.05, foldername=False, h5file=False, fwhm=False,
                  save_gif=False, eval_mode='pca', characterize=False,  mcmc_nwalkers=100, 
                  mcmc_miniter=200, mcmc_iterlimit=2000, burnin=0.3, conv_test='ac', threshold=0.9, 
                  max_npeaks=4, imlib='opencv', interpolation='lanczos4', svd_mode='lapack', 
@@ -134,7 +134,11 @@ class nasodinn:
             raise ValueError("Invalid psf: It contains NaN values")
         else:
             self.psf  = psf
-            self.fwhm = compute_fwhm(self.psf)
+            if fwhm:
+                self.fwhm = fwhm
+                print('FWHM set manually to '+str(fwhm)+' pxs')
+            else:
+                self.fwhm = compute_fwhm(self.psf)
 
         # Checking pixel-scale
         if not isinstance(pxscale, (float, np.floating)):
