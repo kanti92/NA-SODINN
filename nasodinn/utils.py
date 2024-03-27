@@ -309,7 +309,6 @@ def read_set(foldername, cube_crop_size=300, psf_crop_size=20, drop=False):
         cube = cube[ind]
         print('Cube has been reduce. New shape: ', cube.shape)
 
-
     pa = []
     with open(foldername+'pa.txt', 'r') as file:
         for line in file:

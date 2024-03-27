@@ -532,18 +532,8 @@ class estimate_regimes:
 
         return clusters
 
+
     '''
-    def merge_single_element_sublist(self,A):
-        i = 0
-        while i < len(A) - 1:
-            if len(A[i]) == 1:
-                A[i].extend(A[i+1])
-                del A[i+1]
-            else:
-                i += 1
-        return A
-    '''
-    
     def merge_single_element_sublist(self, A):
         A_copy = A[:]  # Make a copy of the list
         for i in range(len(A_copy)):
@@ -569,6 +559,56 @@ class estimate_regimes:
                 del A[i]
 
         return A  # Exit after fixing one sublist
+    '''
+    
+
+    def merge_single_element_sublist(self, speckle, background):
+
+        spk_check = any(len(sublist) == 0 for sublist in speckle)
+        bck_check = any(len(sublist) == 0 for sublist in background)
+
+        if spk_check==True:
+            speckle=[]
+        if bck_check==True:
+            background=[]
+
+        merged_list = speckle + background
+        merged_flat = [item for sublist in merged_list for item in sublist]
+        C = sorted(merged_flat)
+
+        todelete=[]
+        for i in range(len(merged_list)):
+            if len(merged_list[i])==1:
+                ann=merged_list[i][0]
+
+                # Extract annulus 
+                filtered = [j for j in C if j != ann]
+
+                # Calculate absolute differences
+                differences = [abs(x - ann) for x in filtered]
+
+                # Find the closest number to C
+                closest = filtered[differences.index(min(differences))]
+
+                for sublist in merged_list:
+                    if closest in sublist:
+                        sublist.append(ann)
+                        break
+                
+                todelete.append(i)
+
+            else:
+                pass
+
+        todelete.sort(reverse=True)
+        for index in todelete:
+            del merged_list[index]
+
+        merged_list = [sorted(sublist) for sublist in merged_list]
+
+        return merged_list
+
+
             
 
     def run(self):
@@ -593,13 +633,8 @@ class estimate_regimes:
         print('Speckle regimes (\u03BB/D)    = ', self.spk_regimes)
         print('Background regimes (\u03BB/D) = ', str(self.bck_regimes)+'\n')
 
-        self.regimes = self.spk_regimes + self.bck_regimes
-        print(self.regimes)
-        self.regimes = self.merge_single_element_sublist(self.regimes)
-        print(self.regimes)
-        self.regimes = [sublist for sublist in self.regimes if len(sublist)>1]
-        print(self.regimes)
-
+        self.regimes = self.merge_single_element_sublist(self.spk_regimes, self.bck_regimes)
+        print('Regimes for generating: ', self.regimes)
 
         end = time.time()
         proc_time = np.round(int(end-start)/60, 2)
