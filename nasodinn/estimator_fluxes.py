@@ -60,7 +60,10 @@ class estimate_fluxes:
         self.fwhm      = compute_fwhm(self.psf)
         self.pxscale   = pxscale
         self.nproc     = nproc
-        self.regime    = np.arange(regime[0],regime[1],1)
+        if len(regime)==1:
+            self.regime = regime
+        else:
+            self.regime = np.arange(regime[0],regime[-1],1)
         self.snr_range = snr_range
         self.pceval    = pceval
         self.ninj      = ninj
@@ -225,7 +228,7 @@ class estimate_fluxes:
 
         r = [fluxmin, fluxmax]
         self.frange = np.copy(r)
-        print('Initial: ', self.frange)
+        #print('Initial: ', self.frange)
 
         self.diff_peak, self.rate = 1, 0
         self.n=0
@@ -249,7 +252,7 @@ class estimate_fluxes:
             self.diff_peaks.append(np.round(self.diff_peak,2))
             self.n+=1
 
-            print('Testing: ',self.frange)
+            #print('Testing: ',self.frange)
 
         return self.frange
 

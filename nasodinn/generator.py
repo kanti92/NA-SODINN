@@ -135,7 +135,7 @@ class generate():
                                            width=self.fwhm, nsegm=1, mode='ind')[0] 
         
         if augmentation:
-            nseq_ann = int(np.round(self.nseq_ann*0.5))
+            nseq_ann = int(np.round(self.nseq_ann*0.7))
         else:
             if self.nseq_ann=='auto':
                 nseq_ann = int(len(x)*2)
@@ -163,12 +163,12 @@ class generate():
 
         # Data augmentation
         if augmentation:
-            for i in range(int(np.round(self.nseq_ann*0.3))):
+            for i in range(int(np.round(self.nseq_ann*0.2))):
                 ind_s1, ind_s2 = np.random.choice(len(mlar_ann_cplus),2)
                 mlar_ann_cplus.append(np.mean((mlar_ann_cplus[ind_s1], mlar_ann_cplus[ind_s2]), axis=0))
                 snr_ann_cplus.append(np.mean((snr_ann_cplus[ind_s1], snr_ann_cplus[ind_s2]), axis=0))
 
-            for i in range(int(np.round(self.nseq_ann*0.2))):
+            for i in range(int(np.round(self.nseq_ann*0.1))):
                 ind = np.random.choice(len(mlar_ann_cplus), 1)[0]
                 angle = np.random.choice(360,1)[0]
                 ang_rot = angle*np.ones(len(mlar_ann_cplus))

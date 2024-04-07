@@ -203,7 +203,7 @@ class characterize():
                                           range_pcs=(self.pc_range[0],self.pc_range[1],self.pc_range[2]), 
                                           source_xy=self.xy, mode='annular', annulus_width=1*self.fwhm, 
                                           imlib=self.imlib , interpolation=self.interpolation, full_output=True, 
-                                          plot=False, verbose=False)
+                                          plot=True, verbose=True)
                 self.pc_opt = res[3]
                 
                 # Apply NEGFC and compute associated uncertainties to each estimate

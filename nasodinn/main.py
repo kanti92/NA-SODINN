@@ -357,7 +357,11 @@ class nasodinn:
                                  self.da_shf_rate, self.foldername, self.h5file, 
                                  self.eval_mode,
                                  self.nproc)
+        
         self.generate.run()
+        if self.generate.mlar_cp.shape[2] is not self.patch_size:
+            self.patch_size = self.generate.mlar_cp.shape[2]
+            print('Patch size has been changed to '+str(self.generate.mlar_cp.shape[2]))
     
 
     def train_model(self):

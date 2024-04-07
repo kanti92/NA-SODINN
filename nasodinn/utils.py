@@ -423,6 +423,7 @@ def h5_fill_dataset(h5name, where, dataset_name, data, mode, reshape=False):
 
 def get_data_h5(folder, regime=[7,8], set='train', group=None, plot='mlar', n=20, print_label=False):
     file = h5py.File(folder+'/Models/data.h5')
+    print(file.keys())
     inn = str(regime[0])
     out = str(regime[1])
 
