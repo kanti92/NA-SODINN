@@ -382,7 +382,7 @@ class nasodinn:
     def predict_detmap(self):
         self.predict = predict(self.cube, self.pa, self.psf, self.pxscale, 
                                self.regime, self.patch_size, self.pc_range, 
-                               self.train.model, self.nproc)
+                               self.train.model, self.foldername, self.nproc)
         self.predict.run()
         self.detmap = self.predict.detmap
 
@@ -426,25 +426,27 @@ class nasodinn:
         self.detmap = sum(self.separated_maps)
 
         # Mask IWA 
-        self.detmap = vip.var.mask_circle(self.detmap, radius=self.detmap.shape[0]/2, fillwith=np.nan, mode='out')
-        self.detmap = vip.var.mask_circle(self.detmap, radius=self.minsep*self.fwhm, fillwith=np.nan, mode='in')
+        self.detmap_masked = vip.var.mask_circle(self.detmap, radius=self.detmap.shape[0]/2, fillwith=np.nan, mode='out')
+        self.detmap_masked = vip.var.mask_circle(self.detmap_masked, radius=self.minsep*self.fwhm, fillwith=np.nan, mode='in')
 
         # Save final detection map
         if self.foldername:
             vip.fits.write_fits(self.foldername+'/Detection_map/detmap.fits', self.detmap)
             centre = (self.detmap.shape[1]/2,self.detmap.shape[1]/2)
-            plot_frames(self.detmap, cmap='ds9cool', vmin=0, vmax=1, top_colorbar=True, 
+            plot_frames(self.detmap_masked, cmap='ds9cool', vmin=0, vmax=1, top_colorbar=True, 
                         colorbar_label='Exoplanet detection confidence', colorbar_label_size=11, 
                         pxscale=self.pxscale,colorbar_ticksize=10, show_center=True, 
                         ang_legend=False, ang_scale=True, transparent=False, 
                         label='NA-SODINN\ndetection map', label_pad=10, 
                         label_size=10, dpi=300, 
                         save=self.foldername+'/Detection_map/detmap.png')
+            plot_frames(self.detmap, grid=True, show_center=True, dpi=300, vmin=0, vmax=1, cmap='ds9cool',
+                        save=self.foldername+'/Detection_map/detmap_grid.png')
             
-            binmap1, l1, xy1 = binary_maps(self.detmap, 0.5)
-            binmap2, l2, xy2 = binary_maps(self.detmap, 0.7)
-            binmap3, l3, xy3 = binary_maps(self.detmap, 0.9)
-            binmap4, l4, xy4 = binary_maps(self.detmap, 0.99)
+            binmap1, l1, xy1 = binary_maps(self.detmap_masked, 0.5)
+            binmap2, l2, xy2 = binary_maps(self.detmap_masked, 0.7)
+            binmap3, l3, xy3 = binary_maps(self.detmap_masked, 0.9)
+            binmap4, l4, xy4 = binary_maps(self.detmap_masked, 0.99)
 
             plot_frames((binmap1, binmap2, binmap3, binmap4), colorbar=False, cmap='ds9cool', show_center=True, 
                         ang_scale=True, label=(l1,l2,l3,l4), au_legend=True, pxscale=self.pxscale, label_size=13, 

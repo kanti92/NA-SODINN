@@ -263,6 +263,7 @@ def newfolder(folder_name):
     os.makedirs(os.path.join(folder_name, "Characterization"), exist_ok=True)
     os.makedirs(os.path.join(folder_name, "Detection_map"), exist_ok=True)
     os.makedirs(os.path.join(folder_name, "Regimes"), exist_ok=True)
+    os.makedirs(os.path.join(folder_name, "Data"), exist_ok=True)
 
 
 def compute_snrmap(frame, fwhm, nproc=1):

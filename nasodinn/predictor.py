@@ -51,7 +51,7 @@ class predict:
         
     """
 
-    def __init__(self, cube, pa, psf, pxscale, regime, patch_size, pc_range, model, nproc):
+    def __init__(self, cube, pa, psf, pxscale, regime, patch_size, pc_range, model, foldername, nproc):
 
         self.model      = model
         self.regime     = regime
@@ -63,6 +63,7 @@ class predict:
         self.patch_size = patch_size
         self.pc_range   = pc_range
         self.pclist     = np.arange(pc_range[0], pc_range[1], pc_range[2])
+        self.foldername = foldername
         self.nproc      = nproc
 
         
@@ -165,11 +166,14 @@ class predict:
 
                 self.detmap[y][x] = scores[i]
 
-                if scores[i]>0.9:
+                if scores[i]>0.8:
                     self.check_detections_mlar.append(self.mlar_inf[i].reshape(self.mlar_inf[i].shape[:-1]))
                     self.check_detections_snr.append(self.snr_inf[i])
 
             print(str(sep) + ' \u03BB/D: pixels to predict='+str(len(self.x_inf)))
+
+        vip.fits.write_fits(fitsfilename=self.foldername+'/Detection_map/mlar_detections.fits', array=np.array(self.check_detections_mlar))
+        vip.fits.write_fits(fitsfilename=self.foldername+'/Detection_map/snr_detections.fits', array=np.array(self.check_detections_snr))
 
         end = time.time()
         proc_time = np.round(int(end-start)/60, 2)

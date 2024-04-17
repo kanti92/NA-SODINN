@@ -12,6 +12,8 @@ import matplotlib.pyplot as plt
 from hciplot import plot_frames
 from sklearn.utils import shuffle
 import datetime
+from sklearn.decomposition import PCA
+from sklearn.svm import SVC
 from .estimator_fluxes import estimate_fluxes
 from .utils import (compute_fwhm, mproc_compute_rescube_injection,
                     normalize, mproc_crop_rescube, mproc_crop, mproc_snr,
@@ -160,6 +162,7 @@ class generate():
         mlar_ann_cplus = [row[0] for row in res]
         snr_ann_cplus  = [row[1] for row in res]
         
+
 
         # Data augmentation
         if augmentation:
@@ -327,6 +330,77 @@ class generate():
         labels = np.zeros(len(mlar_ann_cminus))
         
         return mlar_ann_cminus, snr_ann_cminus, labels
+    
+
+    def remove_outliers(self):
+
+        mlar_cp_reshaped = self.mlar_cp.reshape(self.mlar_cp.shape[0],-1)
+        mlar_cm_reshaped = self.mlar_cm.reshape(self.mlar_cm.shape[0],-1)
+
+        y_cp = np.ones(len(self.mlar_cp))
+        y_cm = np.zeros(len(self.mlar_cm))
+
+        X_or = np.concatenate([self.mlar_cp, self.mlar_cm])
+        X    = np.concatenate([mlar_cp_reshaped, mlar_cm_reshaped])
+        Y    = np.concatenate([y_cp, y_cm])
+
+        pca = PCA(n_components=2)
+        X_pca = pca.fit_transform(X)
+
+        svm = SVC(kernel='linear')
+        svm.fit(X_pca, Y)
+
+        decision_values = svm.decision_function(X_pca)
+        indices_0 = np.where((Y == 0) & (decision_values > 0))[0]
+        indices_1 = np.where((Y == 1) & (decision_values < 0))[0]
+        
+        print('\nCleaning class overlapping:')
+        if len(indices_1)>0:
+            misclassified_1 = X_or[indices_1]
+            self.mlar_cp = np.delete(self.mlar_cp, indices_1, axis=0)
+            print('\tC+: '+str(len(indices_1))+'  overlapped. New C+ shape: '+str(self.mlar_cp.shape))
+        else:
+            print('\t\tC+: Non-overlapping data')
+
+
+        def plot_svc_decision_function(model, ax=None, plot_support=True):
+            """Plot the decision function for a 2D SVC"""
+            if ax is None:
+                ax = plt.gca()
+            xlim = ax.get_xlim()
+            ylim = ax.get_ylim()
+            
+            # create grid to evaluate model
+            x = np.linspace(xlim[0], xlim[1], 30)
+            y = np.linspace(ylim[0], ylim[1], 30)
+            Y, X = np.meshgrid(y, x)
+            xy = np.vstack([X.ravel(), Y.ravel()]).T
+            P = model.decision_function(xy).reshape(X.shape)
+            
+            # plot decision boundary and margins
+            ax.contour(X, Y, P, colors='k', levels=[-1, 0, 1], alpha=0.7,
+                    linestyles=['--', '-', '--'])
+            
+            # plot support vectors
+            if plot_support:
+                ax.scatter(model.support_vectors_[:, 0], model.support_vectors_[:, 1],
+                        s=30, linewidth=1, facecolors='none', edgecolors='k')
+            ax.set_xlim(xlim)
+            ax.set_ylim(ylim)
+
+        plt.figure(figsize=(10, 6))
+        plt.scatter(X_pca[Y == 0, 0], X_pca[Y == 0, 1], c='red', label='Class C-', alpha=0.2, s=5)
+        plt.scatter(X_pca[Y == 1, 0], X_pca[Y == 1, 1], c='blue', label='Class C+', alpha=0.2, s=5)
+
+        # Plot SVM decision boundary
+        plot_svc_decision_function(svm)
+
+        plt.title('Generated data for regime '+str(self.regime))
+        plt.xlabel('PC-1')
+        plt.ylabel('PC-2')
+        plt.legend()
+        plt.savefig(self.save+'/Injection_fluxes/outliers_'+str(self.regname)+'.png', dpi=300)
+        plt.close()
         
 
     def run(self):
@@ -440,6 +514,14 @@ class generate():
             self.mlar_cp = np.concatenate(self.mlar_cp)
             self.snr_cm  = np.concatenate(self.snr_cm)
             self.snr_cp  = np.concatenate(self.snr_cp)
+
+            self.remove_outliers()
+
+            idx = np.random.choice(len(self.mlar_cp), int(len(self.mlar_cp)/5), replace=False)
+            vip.fits.write_fits(self.save+'/Data/cp_random_mlar_reg_'+str(self.regname)+'.fits', array=np.array(self.mlar_cp[idx]))
+            idx = np.random.choice(len(self.mlar_cm), int(len(self.mlar_cm)/5), replace=False)
+            vip.fits.write_fits(self.save+'/Data/cm_random_mlar_reg_'+str(self.regname)+'.fits', array=np.array(self.mlar_cm[idx]))
+            
 
     
         end = time.time()
