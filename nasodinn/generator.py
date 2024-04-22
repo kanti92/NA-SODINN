@@ -341,22 +341,28 @@ class generate():
 
     def remove_outliers(self):
 
+        # Reshape sequences into vectors 
         mlar_cp_reshaped = self.mlar_cp.reshape(self.mlar_cp.shape[0],-1)
         mlar_cm_reshaped = self.mlar_cm.reshape(self.mlar_cm.shape[0],-1)
 
+        # Build labels
         y_cp = np.ones(len(self.mlar_cp))
         y_cm = np.zeros(len(self.mlar_cm))
 
+        # Concatenate data for PCA
         X_or = np.concatenate([self.mlar_cp, self.mlar_cm])
         X    = np.concatenate([mlar_cp_reshaped, mlar_cm_reshaped])
         Y    = np.concatenate([y_cp, y_cm])
 
+        # Data reduction PCA
         pca = PCA(n_components=2)
         X_pca = pca.fit_transform(X)
 
+        # Train SVM
         svm = SVC(kernel='linear')
         svm.fit(X_pca, Y)
 
+        # Compute indexes of outliers
         decision_values = svm.decision_function(X_pca)
         indices_0 = np.where((Y == 0) & (decision_values > 0))[0]
         indices_1 = np.where((Y == 1) & (decision_values < 0))[0]
@@ -411,7 +417,7 @@ class generate():
         
 
 
-    def calculate_bdistance(self, mlar_cp, mlar_cm, plot=True):
+    def calculate_bdistance(self, mlar_cp, mlar_cm, sep, plot=True):
 
         def bhattacharyya_distance(mean1, cov1, mean2, cov2):
             """Calculate the Bhattacharyya distance between two multivariate Gaussians."""
@@ -434,19 +440,24 @@ class generate():
     
             return term1 + term2
 
+        # Reshape sequences into vectors
         mlar_cp_reshaped = np.array(mlar_cp).reshape(np.array(mlar_cp).shape[0],-1)
         mlar_cm_reshaped = np.array(mlar_cm).reshape(np.array(mlar_cm).shape[0],-1)
 
+        # Build labels
         y_cp = np.ones(len(mlar_cp))
         y_cm = np.zeros(len(mlar_cm))
 
+        # Concatenate data for PCA
         X_or = np.concatenate([mlar_cp, mlar_cm])
         X    = np.concatenate([mlar_cp_reshaped, mlar_cm_reshaped])
         Y    = np.concatenate([y_cp, y_cm])
 
+        # Data reduction PCA
         pca = PCA(n_components=2)
         X_pca = pca.fit_transform(X)
 
+        # Compute centroids and variances for the two clusters
         centroids = []
         covariances = []
         variances =[]
@@ -456,8 +467,10 @@ class generate():
             covariances.append(np.cov(class_data, rowvar=False))
             variances.append(np.trace(np.cov(class_data, rowvar=False))) 
 
+        # Compute distance metric
         bd = bhattacharyya_distance(centroids[0], covariances[0], centroids[1], covariances[1])
 
+        # Make plot of the clusters
         if plot:
             plt.figure(figsize=(10, 6))
             colors = ['blue', 'green']
@@ -491,15 +504,10 @@ class generate():
             plt.xlabel('1st PC')
             plt.ylabel('2nd PC')
             plt.legend()
-            plt.savefig(self.save+'/Data/final_clusters_'+str(self.regname)+'.png', dpi=300)
+            plt.savefig(self.save+'/Data/clusters_ann_'+str(sep)+'.png', dpi=300)
             plt.close()
 
         return bd
-
-
-
-
-
 
 
 
@@ -570,7 +578,7 @@ class generate():
             srange = self.snr_range
             r=0
             bd=0
-            while bd < 13:
+            while bd<13 or bd>17:
                 if r > 2:
                     break
 
@@ -579,22 +587,27 @@ class generate():
                 res_cp = self.cplus_ann(sep*self.fwhm, snr_range = srange, augmentation=True, plot=True)
                 end = time.time()
                 proc_time = np.round(int(end-t_cplus)/60, 2)
-                if r==0:
-                    msg = '\t C+: MLAR={} S/N={} Inj.fluxes={} t={} min.'.format(res_cp[0].shape, 
-                                                                np.array(res_cp[1]).shape, self.frange,
-                                                                proc_time)
-                else:
-                    msg = '\t C+ repeated: MLAR={} S/N={} Inj.fluxes={} t={} min.'.format(res_cp[0].shape, 
-                                                                np.array(res_cp[1]).shape, self.frange,
-                                                                proc_time)
 
+                bd = self.calculate_bdistance(res_cp[0], res_cm[0], sep, plot=True)
+                if bd <13:
+                    if bd>9:
+                        srange = [self.snr_range[0]+0.5, self.snr_range[1]+0.5]
+                    else:
+                        srange = [self.snr_range[0]+1, self.snr_range[1]+1]
+                    r+=1
+                if bd> 17:
+                    srange = [self.snr_range[0]-0.5, self.snr_range[1]-0.5]
+                    r+=2
+
+
+
+                msg = '\t C+: MLAR={} S/N={} Inj.fluxes={} bd={} t={} min.'.format(res_cp[0].shape, 
+                                                            np.array(res_cp[1]).shape, self.frange, np.round(bd,2),
+                                                            proc_time)
                 print(msg)
 
 
-                bd = self.calculate_bdistance(res_cp[0], res_cm[0], plot=True)
-                if bd <13:
-                    srange = [self.snr_range[0]+0.5, self.snr_range[1]+0.5]
-                    r+=1
+                
 
                 
 

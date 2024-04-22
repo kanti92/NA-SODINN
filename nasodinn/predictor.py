@@ -168,7 +168,7 @@ class predict:
 
                 self.detmap[y][x] = scores[i]
 
-                if scores[i]>0.8:
+                if scores[i]>0.9:
                     self.check_detections_mlar.append(self.mlar_inf[i].reshape(self.mlar_inf[i].shape[:-1]))
                     self.check_detections_snr.append(self.snr_inf[i])
 

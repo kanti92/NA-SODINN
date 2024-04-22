@@ -368,7 +368,7 @@ def binary_maps(detmap, thr):
     else:
         binmap = np.zeros_like(detmap)
     
-    label = 'Model confidence: '+str(int(thr*100))
+    label = 'Model confidence: '+str(int(thr*100)+' %')
     return binmap, label, coords
 
 def h5_create_file(h5name):
