@@ -101,7 +101,7 @@ class nasodinn:
                  min_aper_rollann=100, alpha=0.05, foldername=False, h5file=False, fwhm=False,
                  save_gif=False, eval_mode='pca', characterize=False,  mcmc_nwalkers=100, 
                  mcmc_miniter=200, mcmc_iterlimit=2000, burnin=0.3, conv_test='ac', threshold=0.9, 
-                 max_npeaks=4, imlib='opencv', interpolation='lanczos4', svd_mode='lapack', 
+                 max_npeaks=4, imlib='opencv', interpolation='lanczos4', svd_mode='lapack', filename=None,
                  targetname=None, filter=None, instrument=None, obsdate=None, nproc=8):
     
 
@@ -303,8 +303,10 @@ class nasodinn:
         self.filter         = filter
         self.instrument     = instrument
         self.obsdate        = obsdate
+        self.filename       = filename
 
         parameters = {
+                      'Filename': self.filename,
                       'Target': self.targetname,
                       'Instrument': self.instrument,
                       'Filter (band)': self.filter,

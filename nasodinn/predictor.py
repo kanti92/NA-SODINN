@@ -136,6 +136,8 @@ class predict:
         timenow = ctime.strftime("%H:%M:%S")
         datenow = ctime.strftime("%Y-%m-%d")
 
+        self.regname = 'reg_'+str(self.regime[0])+'_'+str(self.regime[-1])
+
         print(19*'--')
         msg = '\033[1mPredictor\033[0m running ({}-{} \u03BB/D regime)'.format(self.regime[0], 
                                                                                 self.regime[-1])
@@ -172,8 +174,8 @@ class predict:
 
             print(str(sep) + ' \u03BB/D: pixels to predict='+str(len(self.x_inf)))
 
-        vip.fits.write_fits(fitsfilename=self.foldername+'/Detection_map/mlar_detections.fits', array=np.array(self.check_detections_mlar))
-        vip.fits.write_fits(fitsfilename=self.foldername+'/Detection_map/snr_detections.fits', array=np.array(self.check_detections_snr))
+        vip.fits.write_fits(fitsfilename=self.foldername+'/Detection_map/mlar_detections_'+str(self.regname)+'.fits', array=np.array(self.check_detections_mlar))
+        vip.fits.write_fits(fitsfilename=self.foldername+'/Detection_map/snr_detections_'+str(self.regname)+'.fits', array=np.array(self.check_detections_snr))
 
         end = time.time()
         proc_time = np.round(int(end-start)/60, 2)

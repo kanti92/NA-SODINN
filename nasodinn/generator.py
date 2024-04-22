@@ -14,6 +14,8 @@ from sklearn.utils import shuffle
 import datetime
 from sklearn.decomposition import PCA
 from sklearn.svm import SVC
+from scipy.spatial.distance import euclidean
+from scipy.stats import multivariate_normal
 from .estimator_fluxes import estimate_fluxes
 from .utils import (compute_fwhm, mproc_compute_rescube_injection,
                     normalize, mproc_crop_rescube, mproc_crop, mproc_snr,
@@ -115,7 +117,7 @@ class generate():
 
 
 
-    def cplus_ann(self, sep=2, frange=None, plot=False, augmentation=False):
+    def cplus_ann(self, sep=2, frange=None, snr_range = [1,3], plot=False, augmentation=False):
     
         '''
             Function that is used to generate C+ sequences (exoplanet) given an annulus, 
@@ -127,7 +129,7 @@ class generate():
             self.frange = frange
         else:
             self.frange = estimate_fluxes(self.cube, self.pa, self.psf, self.pxscale, 
-                                          self.snr_range, self.regime, self.pceval, 
+                                          snr_range, self.regime, self.pceval, 
                                           self.ninj,self.save+'/Injection_fluxes', plot, self.eval_mode, 
                                           self.nproc).run(sep)
 
@@ -332,6 +334,11 @@ class generate():
         return mlar_ann_cminus, snr_ann_cminus, labels
     
 
+
+
+
+
+
     def remove_outliers(self):
 
         mlar_cp_reshaped = self.mlar_cp.reshape(self.mlar_cp.shape[0],-1)
@@ -356,7 +363,7 @@ class generate():
         
         print('\nCleaning class overlapping:')
         if len(indices_1)>0:
-            misclassified_1 = X_or[indices_1]
+            self.cp_removed = X_or[indices_1]
             self.mlar_cp = np.delete(self.mlar_cp, indices_1, axis=0)
             print('\tC+: '+str(len(indices_1))+'  overlapped. New C+ shape: '+str(self.mlar_cp.shape))
         else:
@@ -399,9 +406,102 @@ class generate():
         plt.xlabel('PC-1')
         plt.ylabel('PC-2')
         plt.legend()
-        plt.savefig(self.save+'/Injection_fluxes/outliers_'+str(self.regname)+'.png', dpi=300)
+        plt.savefig(self.save+'/Data/outliers_'+str(self.regname)+'.png', dpi=300)
         plt.close()
         
+
+
+    def calculate_bdistance(self, mlar_cp, mlar_cm, plot=True):
+
+        def bhattacharyya_distance(mean1, cov1, mean2, cov2):
+            """Calculate the Bhattacharyya distance between two multivariate Gaussians."""
+            # Calculate the covariance average
+            cov_avg = 0.5 * (cov1 + cov2)
+            
+            # Calculate the mean difference
+            mean_diff = mean1 - mean2
+            
+            # Compute the first term of the Bhattacharyya distance
+            term1 = 0.5 * np.dot(np.dot(mean_diff.T, np.linalg.inv(cov_avg)), mean_diff)
+            
+            # Compute the determinant of the covariances
+            det_cov1 = np.linalg.det(cov1)
+            det_cov2 = np.linalg.det(cov2)
+            det_cov_avg = np.linalg.det(cov_avg)
+            
+            # Compute the second term of the Bhattacharyya distance
+            term2 = 0.5 * np.log(det_cov_avg / np.sqrt(det_cov1 * det_cov2))
+    
+            return term1 + term2
+
+        mlar_cp_reshaped = np.array(mlar_cp).reshape(np.array(mlar_cp).shape[0],-1)
+        mlar_cm_reshaped = np.array(mlar_cm).reshape(np.array(mlar_cm).shape[0],-1)
+
+        y_cp = np.ones(len(mlar_cp))
+        y_cm = np.zeros(len(mlar_cm))
+
+        X_or = np.concatenate([mlar_cp, mlar_cm])
+        X    = np.concatenate([mlar_cp_reshaped, mlar_cm_reshaped])
+        Y    = np.concatenate([y_cp, y_cm])
+
+        pca = PCA(n_components=2)
+        X_pca = pca.fit_transform(X)
+
+        centroids = []
+        covariances = []
+        variances =[]
+        for label in np.unique(Y):
+            class_data = X_pca[Y == label]
+            centroids.append(np.mean(class_data, axis=0))
+            covariances.append(np.cov(class_data, rowvar=False))
+            variances.append(np.trace(np.cov(class_data, rowvar=False))) 
+
+        bd = bhattacharyya_distance(centroids[0], covariances[0], centroids[1], covariances[1])
+
+        if plot:
+            plt.figure(figsize=(10, 6))
+            colors = ['blue', 'green']
+            for i, label in enumerate(np.unique(Y)):
+                class_data = X_pca[Y == label]
+
+                if label==0.0:
+                    l ='C-'
+                if label==1.0:
+                    l='C+'
+
+                # Plot data points
+                plt.scatter(class_data[:, 0], class_data[:, 1], color=colors[i], label=f'Class {l}, Variance: {variances[i]:.2f}', alpha=0.5)
+
+                # Plot centroid
+                plt.scatter(centroids[i][0], centroids[i][1], c='red', marker='x', s=100)
+
+                # Gaussian contours
+                gaussian = multivariate_normal(mean=centroids[i], cov=np.cov(class_data, rowvar=False))
+                x, y = np.meshgrid(np.linspace(class_data[:, 0].min(), class_data[:, 0].max(), num=100),
+                                np.linspace(class_data[:, 1].min(), class_data[:, 1].max(), num=100))
+                z = np.dstack((x, y))
+                plt.contour(x, y, gaussian.pdf(z), colors=colors[i], levels=5)
+
+            # Draw a line between centroids
+            plt.plot([centroids[0][0], centroids[1][0]], [centroids[0][1], centroids[1][1]], 'r--')
+            distance = np.linalg.norm(centroids[0] - centroids[1])
+
+
+            plt.title('Distance metric: ' +str(np.round(bd,2)))
+            plt.xlabel('1st PC')
+            plt.ylabel('2nd PC')
+            plt.legend()
+            plt.savefig(self.save+'/Data/final_clusters_'+str(self.regname)+'.png', dpi=300)
+            plt.close()
+
+        return bd
+
+
+
+
+
+
+
 
     def run(self):
 
@@ -417,7 +517,7 @@ class generate():
             else:
                 h5path = 'data.h5'
                 h5_create_file(h5path)
-                               
+                            
             h5_create_group(h5path, name=self.regname)
             h5_create_dataset(h5path, where=self.regname+'/', name='mlar_train', 
                                 shape=(0, len(self.pclist), self.patch_size, self.patch_size), 
@@ -452,30 +552,52 @@ class generate():
         print('Starting time: '+str(datenow)+' ('+str(timenow)+')')
         print(19*'--')
 
+    
         for sep in self.regime:
 
             print(str(sep) + ' \u03BB/D:')
-
+            
             # Generate C- class 
             t_cminus = time.time()
             res_cm = self.cminus_ann(sep*self.fwhm)
             end = time.time()
             proc_time = np.round(int(end-t_cminus)/60, 2)
             msg = '\t C-: MLAR={} S/N={} t={} min.'.format(res_cm[0].shape, 
-                                                           np.array(res_cm[1]).shape, 
-                                                           proc_time)
+                                                        np.array(res_cm[1]).shape, 
+                                                        proc_time)
             print(msg)
 
-            # Generate C+ class
-            t_cplus = time.time()
-            res_cp = self.cplus_ann(sep*self.fwhm, augmentation=True, plot=True)
-            end = time.time()
-            proc_time = np.round(int(end-t_cplus)/60, 2)
-            msg = '\t C+: MLAR={} S/N={} Inj.fluxes={} t={} min.'.format(res_cp[0].shape, 
-                                                           np.array(res_cp[1]).shape, self.frange,
-                                                           proc_time)
-            print(msg)
-            
+            srange = self.snr_range
+            r=0
+            bd=0
+            while bd < 13:
+                if r > 2:
+                    break
+
+                # Generate C+ class
+                t_cplus = time.time()
+                res_cp = self.cplus_ann(sep*self.fwhm, snr_range = srange, augmentation=True, plot=True)
+                end = time.time()
+                proc_time = np.round(int(end-t_cplus)/60, 2)
+                if r==0:
+                    msg = '\t C+: MLAR={} S/N={} Inj.fluxes={} t={} min.'.format(res_cp[0].shape, 
+                                                                np.array(res_cp[1]).shape, self.frange,
+                                                                proc_time)
+                else:
+                    msg = '\t C+ repeated: MLAR={} S/N={} Inj.fluxes={} t={} min.'.format(res_cp[0].shape, 
+                                                                np.array(res_cp[1]).shape, self.frange,
+                                                                proc_time)
+
+                print(msg)
+
+
+                bd = self.calculate_bdistance(res_cp[0], res_cm[0], plot=True)
+                if bd <13:
+                    srange = [self.snr_range[0]+0.5, self.snr_range[1]+0.5]
+                    r+=1
+
+                
+
             if self.h5file:
                 # Split indices into train & validation
                 ind = np.arange(0,len(res_cp[0]),1)
@@ -518,10 +640,15 @@ class generate():
             self.remove_outliers()
 
             idx = np.random.choice(len(self.mlar_cp), int(len(self.mlar_cp)/5), replace=False)
-            vip.fits.write_fits(self.save+'/Data/cp_random_mlar_reg_'+str(self.regname)+'.fits', array=np.array(self.mlar_cp[idx]))
+            vip.fits.write_fits(self.save+'/Data/cp_mlar_'+str(self.regname)+'.fits', array=np.array(self.mlar_cp[idx]))
+            vip.fits.write_fits(self.save+'/Data/cp_snr_'+str(self.regname)+'.fits', array=np.array(self.snr_cp[idx]))
             idx = np.random.choice(len(self.mlar_cm), int(len(self.mlar_cm)/5), replace=False)
-            vip.fits.write_fits(self.save+'/Data/cm_random_mlar_reg_'+str(self.regname)+'.fits', array=np.array(self.mlar_cm[idx]))
-            
+            vip.fits.write_fits(self.save+'/Data/cm_mlar_'+str(self.regname)+'.fits', array=np.array(self.mlar_cm[idx]))
+            vip.fits.write_fits(self.save+'/Data/cm_snr_'+str(self.regname)+'.fits', array=np.array(self.snr_cm[idx]))
+
+
+        
+
 
     
         end = time.time()
