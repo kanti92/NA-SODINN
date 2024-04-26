@@ -575,36 +575,50 @@ class generate():
                                                         proc_time)
             print(msg)
 
-            srange = self.snr_range
+            srange = np.copy(self.snr_range)
+            initial_nseq = np.copy(self.nseq_ann)
+            self.nseq_ann = 700
+
             r=0
             bd=0
-            while bd<13 or bd>17:
+            while bd<15 or bd>30:
                 if r > 2:
                     break
 
-                # Generate C+ class
+                # Test C+ class
                 t_cplus = time.time()
                 res_cp = self.cplus_ann(sep*self.fwhm, snr_range = srange, augmentation=True, plot=True)
                 end = time.time()
                 proc_time = np.round(int(end-t_cplus)/60, 2)
 
                 bd = self.calculate_bdistance(res_cp[0], res_cm[0], sep, plot=True)
-                if bd <13:
-                    if bd>9:
-                        srange = [self.snr_range[0]+0.5, self.snr_range[1]+0.5]
+                if bd <15:
+                    if bd>11:
+                        srange = [srange[0]+0.5, srange[1]+0.5]
                     else:
-                        srange = [self.snr_range[0]+1, self.snr_range[1]+1]
+                        srange = [srange[0]+1, srange[1]+1]
                     r+=1
-                if bd> 17:
-                    srange = [self.snr_range[0]-0.5, self.snr_range[1]-0.5]
+                if bd> 30:
+                    srange = [srange[0]-0.5, srange[1]-0.5]
                     r+=2
-
-
-
-                msg = '\t C+: MLAR={} S/N={} Inj.fluxes={} bd={} t={} min.'.format(res_cp[0].shape, 
+                
+                msg = '\t --> Test C+: MLAR={} S/N={} Inj.fluxes={} bd={} t={} min.'.format(res_cp[0].shape, 
                                                             np.array(res_cp[1]).shape, self.frange, np.round(bd,2),
                                                             proc_time)
                 print(msg)
+
+            # Generate C+ class
+            self.nseq_ann = initial_nseq
+            t_cplus = time.time()
+            res_cp = self.cplus_ann(sep*self.fwhm, snr_range = srange, augmentation=True, plot=True)
+            end = time.time()
+            proc_time = np.round(int(end-t_cplus)/60, 2)
+            msg = '\t C+: MLAR={} S/N={} Inj.fluxes={} t={} min.'.format(res_cp[0].shape, 
+                                                            np.array(res_cp[1]).shape, self.frange,
+                                                            proc_time)
+            print(msg)
+
+                
 
 
                 
