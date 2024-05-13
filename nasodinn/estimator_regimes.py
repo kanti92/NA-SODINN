@@ -5,7 +5,7 @@ import vip_hci as vip
 import matplotlib.pyplot as plt
 from vip_hci.config.utils_conf import pool_map, iterable
 import scipy
-from .utils import normality_test, mproc_compute_rescube, compute_fwhm
+from .utils import normality_test, mproc_compute_rescube, compute_fwhm, pca_space
 import os
 import imageio
 import datetime
@@ -62,16 +62,18 @@ class estimate_regimes:
     """
 
 
-    def __init__(self, cube, pa, psf, pc_range, min_aper_rollann=100, alpha=0.05, niter=150, 
-                 gif=False, save=False, minsep=1, nproc=1):
+    def __init__(self, cube, pa, psf, pc_range,variance=0.95, nframes=12, min_aper_rollann=100, alpha=0.05, niter=150, 
+                 gif=False, save=False, fwhm=False, minsep=1, nproc=1):
         
         
         self.cube = cube
         self.pa = pa
         self.pa_rev = np.array([-1 * x for x in self.pa])
         self.psf = psf
-        self.fwhm = compute_fwhm(self.psf)
-        self.pclist = np.arange(pc_range[0], pc_range[1], 1)
+        if fwhm:
+            self.fwhm = fwhm
+        else:
+            self.fwhm = compute_fwhm(self.psf)
         self.min_aper_rollann= min_aper_rollann
         self.alpha = alpha
         self.niter = niter
@@ -79,6 +81,19 @@ class estimate_regimes:
         self.gif = gif
         self.minsep = minsep
         self.nproc = nproc
+        self.variance    = variance
+        self.nfr_seq     = nframes
+
+
+        if pc_range:
+            self.pclist = np.arange(pc_range[0], pc_range[1], pc_range[2])
+        else:
+            self.pclist = pca_space(self.cube, 
+                                    round(self.minsep*self.fwhm), 
+                                    round(self.cube[0].shape[0]/2)-self.fwhm, 
+                                    self.variance, self.nfr_seq)
+            print(self.pclist)
+
 
 
     def resels_annulus(self, sens='clock', plot=True):

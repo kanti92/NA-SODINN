@@ -94,9 +94,9 @@ class nasodinn:
             Folder where results will be saved.
     """
 
-    def __init__(self, cube, pa, psf, pxscale, patch_size=2, pc_range=[1,12,1], 
+    def __init__(self, cube, pa, psf, pxscale, patch_size=2, pc_range=False, 
                  snr_range=[1,3], pceval=1, nseq_ann=100, ninj=400, train_size=0.7, 
-                 batch_size=120, max_epochs=20, patience=3, mindelta=0.001, lrate=0.003, 
+                 batch_size=120, max_epochs=20, patience=3, mindelta=0.001, lrate=0.003, maxvar=0.95, nfr_seq=12,
                  da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, niter=200, minsep=False,
                  min_aper_rollann=100, alpha=0.05, foldername=False, h5file=False, fwhm=False,
                  save_gif=False, eval_mode='pca', characterize=False,  mcmc_nwalkers=100, 
@@ -169,19 +169,22 @@ class nasodinn:
             self.da_shf_rate = da_shf_rate
 
         # Checking range of PCs to use to generate the training set
-        if not isinstance(pc_range, list):
-            raise ValueError("Invalid pc_range: It is not a list")
-        elif len(pc_range) != 3: 
-            raise ValueError("Invalid pc_range: It does not contain three values")
-        elif not all(isinstance(val, int) for val in pc_range):
-            raise ValueError("Invalid pc_range: All its values are not integers")
-        else:
-            if not pc_range[0] < pc_range[1]:
-                raise ValueError("Invalid pc_range: The first value is not smaller than the second")
-            elif not pc_range[2] < pc_range[1]:
-                raise ValueError("Invalid pc_range: The third value is not smaller than the second")
+        if pc_range:
+            if not isinstance(pc_range, list):
+                raise ValueError("Invalid pc_range: It is not a list")
+            elif len(pc_range) != 3: 
+                raise ValueError("Invalid pc_range: It does not contain three values")
+            elif not all(isinstance(val, int) for val in pc_range):
+                raise ValueError("Invalid pc_range: All its values are not integers")
             else:
-                self.pc_range = pc_range
+                if not pc_range[0] < pc_range[1]:
+                    raise ValueError("Invalid pc_range: The first value is not smaller than the second")
+                elif not pc_range[2] < pc_range[1]:
+                    raise ValueError("Invalid pc_range: The third value is not smaller than the second")
+                else:
+                    self.pc_range = pc_range
+        else:
+            self.pc_range=False
 
         # Checking the number of injections when estimating flux ranges
         if not isinstance(ninj, int):
@@ -205,8 +208,6 @@ class nasodinn:
         # Checking the PC at which the S/Ns are computed when estimating flux ranges
         if not isinstance(pceval, int) or pceval <= 0:
             raise ValueError("Invalid pceval: It is not a positive integer")
-        elif pceval > 10:
-            raise ValueError("Warning: You are considering a very high PC to estimate flux ranges.")
         else:
             self.pceval = pceval
 
@@ -284,10 +285,10 @@ class nasodinn:
         else:
             self.nproc = nproc
 
-        self.minsep=minsep
-        self.gif = save_gif
-        self.h5file = h5file
-        self.eval_mode = eval_mode
+        self.minsep         = minsep
+        self.gif            = save_gif
+        self.h5file         = h5file
+        self.eval_mode      = eval_mode
         self.charac_cand    = characterize
         self.mcmc_nwalkers  = mcmc_nwalkers
         self.mcmc_miniter   = mcmc_miniter
@@ -304,6 +305,8 @@ class nasodinn:
         self.instrument     = instrument
         self.obsdate        = obsdate
         self.filename       = filename
+        self.maxvar         = maxvar
+        self.nfr_seq        = nfr_seq
 
         parameters = {
                       'Filename': self.filename,
@@ -317,6 +320,8 @@ class nasodinn:
                       'Field rotation [deg]': np.round((np.abs(self.pa[-1]-self.pa[0])),2),
                       'FWHM [px]': self.fwhm,
                       None : None,
+                      'Max. variance in PCA': self.maxvar,
+                      'Nframes in per sequence': self.nfr_seq,
                       'Minimum samples in rolling annulus': self.min_aper_rollann,
                       'Significance threshold': self.alpha,
                       'Number of different resel arrangements per rolling annulus': self.niter,
@@ -345,19 +350,19 @@ class nasodinn:
 
 
     def estimate_noise_regimes(self):
-        self.estimate = estimate_regimes(self.cube, self.pa, self.psf, self.pc_range, 
+        self.estimate = estimate_regimes(self.cube, self.pa, self.psf, self.pc_range, self.maxvar, self.nfr_seq, 
                                          self.min_aper_rollann, self.alpha, self.niter, self.gif, 
-                                         self.foldername+'/Regimes', self.minsep, self.nproc)
+                                         self.foldername+'/Regimes', self.fwhm, self.minsep, self.nproc)
         self.estimate.run()
 
 
     def generate_training(self):
         self.generate = generate(self.cube, self.pa, self.psf, self.pxscale, 
-                                 self.regime, self.patch_size, self.pc_range, 
+                                 self.regime, self.patch_size, self.pc_range, self.maxvar, self.nfr_seq, 
                                  self.snr_range, self.pceval, self.nseq_ann, 
                                  self.ninj, self.da_rot_rate, self.da_avg_rate, 
-                                 self.da_shf_rate, self.foldername, self.h5file, 
-                                 self.eval_mode,
+                                 self.da_shf_rate, self.fwhm, self.foldername, self.h5file, 
+                                 self.eval_mode, self.minsep,
                                  self.nproc)
         
         self.generate.run()
@@ -379,12 +384,13 @@ class nasodinn:
                                self.regime, self.generate.mlar_cp, self.generate.mlar_cm,
                                self.generate.snr_cp, self.generate.snr_cm)
         self.train.run()
+        self.model = self.train.model
     
 
     def predict_detmap(self):
         self.predict = predict(self.cube, self.pa, self.psf, self.pxscale, 
                                self.regime, self.patch_size, self.pc_range, 
-                               self.train.model, self.foldername, self.nproc)
+                               self.model, self.foldername, self.maxvar, self.nfr_seq, self.fwhm, self.nproc)
         self.predict.run()
         self.detmap = self.predict.detmap
 
@@ -401,19 +407,9 @@ class nasodinn:
 
 
     def run(self):
-            
-        print('ADI cube    = ', str(self.cube.shape))
-        print('FWHM [px]   = ', str(self.fwhm))
-        print('PCA-space   = ', str(self.pc_range))
-        print('S/N range   = ', str(self.snr_range))
-        print('Samples/ann = ', str(self.nseq_ann)+'\n')
 
         # Estimate noise regimes across the FoV
         self.estimate_noise_regimes()
-
-        first_sep_px = (self.minsep*self.fwhm)-self.fwhm/2
-        last_sep_px  = np.max([i for regs in self.estimate.regimes for i in regs])
-        last_sep_px  = (last_sep_px*self.fwhm)+self.fwhm/2
 
         # Train a detection model per regime
         self.separated_maps=[]

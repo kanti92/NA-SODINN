@@ -20,7 +20,7 @@ from .estimator_fluxes import estimate_fluxes
 from .utils import (compute_fwhm, mproc_compute_rescube_injection,
                     normalize, mproc_crop_rescube, mproc_crop, mproc_snr,
                     h5_create_file, h5_create_group, h5_create_dataset, 
-                    h5_fill_dataset)
+                    h5_fill_dataset, pca_space)
 import warnings
 warnings.filterwarnings("ignore")
 
@@ -88,16 +88,19 @@ class generate():
         """
 
 
-    def __init__(self, cube, pa, psf, pxscale, regime, patch_size=2, pc_range=[1,12,1], snr_range=[1,3], 
-                 pceval=1, nseq_ann=100, ninj=400, da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, 
-                 save=False, h5file=False, eval_mode='pca', nproc=8):
+    def __init__(self, cube, pa, psf, pxscale, regime, patch_size=2, pc_range=False, variance=0.95, nframes=12, snr_range=[1,3], 
+                 pceval=1, nseq_ann=100, ninj=400, da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, fwhm=False,
+                 save=False, h5file=False, eval_mode='pca', minsep=4, nproc=8):
 
 
         self.cube        = cube
         self.pa          = pa
         self.pa_rev      = np.array([-1 * x for x in self.pa])
         self.psf         = psf
-        self.fwhm        = compute_fwhm(self.psf)
+        if fwhm:
+            self.fwhm = fwhm
+        else:
+            self.fwhm = compute_fwhm(self.psf)
         self.pxscale     = pxscale
         self.patch_size  = patch_size
         self.nproc       = nproc
@@ -106,7 +109,8 @@ class generate():
         self.da_avg_rate = da_avg_rate
         self.da_shf_rate = da_shf_rate
         self.pc_range    = pc_range
-        self.pclist      = np.arange(pc_range[0], pc_range[1], pc_range[2])
+        self.variance    = variance
+        self.nfr_seq     = nframes
         self.regime      = regime
         self.snr_range   = snr_range
         self.pceval      = pceval
@@ -114,8 +118,33 @@ class generate():
         self.save        = save
         self.h5file      = h5file
         self.eval_mode   = eval_mode
+        self.minsep      = minsep
+
+        if pc_range:
+            self.pclist = np.arange(pc_range[0], pc_range[1], pc_range[2])
+        else:
+            if len(self.regime)>1:
+                self.pclist = pca_space(self.cube, 
+                                        self.regime[0]*self.fwhm, 
+                                        self.regime[-1]*self.fwhm, 
+                                        self.variance, self.nfr_seq)
+            if len(self.regime)==1:
+                self.pclist = pca_space(self.cube, 
+                                        self.regime[0]*self.fwhm, 
+                                        (self.regime[0]+1)*self.fwhm, 
+                                        self.variance, self.nfr_seq)        
+
+        newvar = np.copy(self.variance)
+        while len(self.pclist)<10:
+            newvar = newvar+0.002
+            self.pclist = pca_space(self.cube, 
+                                    self.regime[0]*self.fwhm, 
+                                    self.regime[-1]*self.fwhm, 
+                                    newvar, self.nfr_seq)
 
 
+
+    
 
     def cplus_ann(self, sep=2, frange=None, snr_range = [1,3], plot=False, augmentation=False):
     
@@ -129,7 +158,7 @@ class generate():
             self.frange = frange
         else:
             self.frange = estimate_fluxes(self.cube, self.pa, self.psf, self.pxscale, 
-                                          snr_range, self.regime, self.pceval, 
+                                          snr_range, self.regime, self.fwhm, self.pceval, 
                                           self.ninj,self.save+'/Injection_fluxes', plot, self.eval_mode, 
                                           self.nproc).run(sep)
 
@@ -138,17 +167,20 @@ class generate():
         x,y = vip.var.get_annulus_segments(data= self.cube[0], inner_radius=sep-self.fwhm/2, 
                                            width=self.fwhm, nsegm=1, mode='ind')[0] 
         
-        if augmentation:
-            nseq_ann = int(np.round(self.nseq_ann*0.7))
+        # Check generation mode
+        if self.nseq_ann=='auto':
+            nseq_ann = int(len(x)*3)
         else:
-            if self.nseq_ann=='auto':
-                nseq_ann = int(len(x)*2)
-            else:
-                nseq_ann = self.nseq_ann
+            nseq_ann = self.nseq_ann
+
+        # Check augmentation 
+        if augmentation:
+            nseq_ann_noaug = int(np.round(nseq_ann*0.6))
+
 
         # Randomly select pixels 
         xnew, ynew = [],[]
-        for i in range(nseq_ann):
+        for i in range(nseq_ann_noaug):
             ind = np.random.choice(len(x),1)[0]
             xnew.append(x[ind])
             ynew.append(y[ind])
@@ -164,16 +196,18 @@ class generate():
         mlar_ann_cplus = [row[0] for row in res]
         snr_ann_cplus  = [row[1] for row in res]
         
-
-
         # Data augmentation
         if augmentation:
-            for i in range(int(np.round(self.nseq_ann*0.2))):
+
+            rate_averages  = 0.3
+            rate_rotations = 0.1
+
+            for i in range(int(np.round(nseq_ann*rate_averages))):
                 ind_s1, ind_s2 = np.random.choice(len(mlar_ann_cplus),2)
                 mlar_ann_cplus.append(np.mean((mlar_ann_cplus[ind_s1], mlar_ann_cplus[ind_s2]), axis=0))
                 snr_ann_cplus.append(np.mean((snr_ann_cplus[ind_s1], snr_ann_cplus[ind_s2]), axis=0))
 
-            for i in range(int(np.round(self.nseq_ann*0.1))):
+            for i in range(int(np.round(nseq_ann*rate_rotations))):
                 ind = np.random.choice(len(mlar_ann_cplus), 1)[0]
                 angle = np.random.choice(360,1)[0]
                 ang_rot = angle*np.ones(len(mlar_ann_cplus))
@@ -205,7 +239,7 @@ class generate():
                                            width=self.fwhm, nsegm=1, mode='ind')[0]
 
         if self.nseq_ann=='auto':
-            nseq_ann = int(len(x)*2)
+            nseq_ann = int(len(x)*3)
         else:
             nseq_ann = self.nseq_ann
 
@@ -334,187 +368,12 @@ class generate():
         return mlar_ann_cminus, snr_ann_cminus, labels
     
 
-
-
-
-
-
-    def remove_outliers(self):
-
-        # Reshape sequences into vectors 
-        mlar_cp_reshaped = self.mlar_cp.reshape(self.mlar_cp.shape[0],-1)
-        mlar_cm_reshaped = self.mlar_cm.reshape(self.mlar_cm.shape[0],-1)
-
-        # Build labels
-        y_cp = np.ones(len(self.mlar_cp))
-        y_cm = np.zeros(len(self.mlar_cm))
-
-        # Concatenate data for PCA
-        X_or = np.concatenate([self.mlar_cp, self.mlar_cm])
-        X    = np.concatenate([mlar_cp_reshaped, mlar_cm_reshaped])
-        Y    = np.concatenate([y_cp, y_cm])
-
-        # Data reduction PCA
-        pca = PCA(n_components=2)
-        X_pca = pca.fit_transform(X)
-
-        # Train SVM
-        svm = SVC(kernel='linear')
-        svm.fit(X_pca, Y)
-
-        # Compute indexes of outliers
-        decision_values = svm.decision_function(X_pca)
-        indices_0 = np.where((Y == 0) & (decision_values > 0))[0]
-        indices_1 = np.where((Y == 1) & (decision_values < 0))[0]
-        
-        print('\nCleaning class overlapping:')
-        if len(indices_1)>0:
-            self.cp_removed = X_or[indices_1]
-            self.mlar_cp = np.delete(self.mlar_cp, indices_1, axis=0)
-            print('\tC+: '+str(len(indices_1))+'  overlapped. New C+ shape: '+str(self.mlar_cp.shape))
-        else:
-            print('\t\tC+: Non-overlapping data')
-
-
-        def plot_svc_decision_function(model, ax=None, plot_support=True):
-            """Plot the decision function for a 2D SVC"""
-            if ax is None:
-                ax = plt.gca()
-            xlim = ax.get_xlim()
-            ylim = ax.get_ylim()
-            
-            # create grid to evaluate model
-            x = np.linspace(xlim[0], xlim[1], 30)
-            y = np.linspace(ylim[0], ylim[1], 30)
-            Y, X = np.meshgrid(y, x)
-            xy = np.vstack([X.ravel(), Y.ravel()]).T
-            P = model.decision_function(xy).reshape(X.shape)
-            
-            # plot decision boundary and margins
-            ax.contour(X, Y, P, colors='k', levels=[-1, 0, 1], alpha=0.7,
-                    linestyles=['--', '-', '--'])
-            
-            # plot support vectors
-            if plot_support:
-                ax.scatter(model.support_vectors_[:, 0], model.support_vectors_[:, 1],
-                        s=30, linewidth=1, facecolors='none', edgecolors='k')
-            ax.set_xlim(xlim)
-            ax.set_ylim(ylim)
-
-        plt.figure(figsize=(10, 6))
-        plt.scatter(X_pca[Y == 0, 0], X_pca[Y == 0, 1], c='red', label='Class C-', alpha=0.2, s=5)
-        plt.scatter(X_pca[Y == 1, 0], X_pca[Y == 1, 1], c='blue', label='Class C+', alpha=0.2, s=5)
-
-        # Plot SVM decision boundary
-        plot_svc_decision_function(svm)
-
-        plt.title('Generated data for regime '+str(self.regime))
-        plt.xlabel('PC-1')
-        plt.ylabel('PC-2')
-        plt.legend()
-        plt.savefig(self.save+'/Data/outliers_'+str(self.regname)+'.png', dpi=300)
-        plt.close()
-        
-
-
-    def calculate_bdistance(self, mlar_cp, mlar_cm, sep, plot=True):
-
-        def bhattacharyya_distance(mean1, cov1, mean2, cov2):
-            """Calculate the Bhattacharyya distance between two multivariate Gaussians."""
-            # Calculate the covariance average
-            cov_avg = 0.5 * (cov1 + cov2)
-            
-            # Calculate the mean difference
-            mean_diff = mean1 - mean2
-            
-            # Compute the first term of the Bhattacharyya distance
-            term1 = 0.5 * np.dot(np.dot(mean_diff.T, np.linalg.inv(cov_avg)), mean_diff)
-            
-            # Compute the determinant of the covariances
-            det_cov1 = np.linalg.det(cov1)
-            det_cov2 = np.linalg.det(cov2)
-            det_cov_avg = np.linalg.det(cov_avg)
-            
-            # Compute the second term of the Bhattacharyya distance
-            term2 = 0.5 * np.log(det_cov_avg / np.sqrt(det_cov1 * det_cov2))
-    
-            return term1 + term2
-
-        # Reshape sequences into vectors
-        mlar_cp_reshaped = np.array(mlar_cp).reshape(np.array(mlar_cp).shape[0],-1)
-        mlar_cm_reshaped = np.array(mlar_cm).reshape(np.array(mlar_cm).shape[0],-1)
-
-        # Build labels
-        y_cp = np.ones(len(mlar_cp))
-        y_cm = np.zeros(len(mlar_cm))
-
-        # Concatenate data for PCA
-        X_or = np.concatenate([mlar_cp, mlar_cm])
-        X    = np.concatenate([mlar_cp_reshaped, mlar_cm_reshaped])
-        Y    = np.concatenate([y_cp, y_cm])
-
-        # Data reduction PCA
-        pca = PCA(n_components=2)
-        X_pca = pca.fit_transform(X)
-
-        # Compute centroids and variances for the two clusters
-        centroids = []
-        covariances = []
-        variances =[]
-        for label in np.unique(Y):
-            class_data = X_pca[Y == label]
-            centroids.append(np.mean(class_data, axis=0))
-            covariances.append(np.cov(class_data, rowvar=False))
-            variances.append(np.trace(np.cov(class_data, rowvar=False))) 
-
-        # Compute distance metric
-        bd = bhattacharyya_distance(centroids[0], covariances[0], centroids[1], covariances[1])
-
-        # Make plot of the clusters
-        if plot:
-            plt.figure(figsize=(10, 6))
-            colors = ['blue', 'green']
-            for i, label in enumerate(np.unique(Y)):
-                class_data = X_pca[Y == label]
-
-                if label==0.0:
-                    l ='C-'
-                if label==1.0:
-                    l='C+'
-
-                # Plot data points
-                plt.scatter(class_data[:, 0], class_data[:, 1], color=colors[i], label=f'Class {l}, Variance: {variances[i]:.2f}', alpha=0.5)
-
-                # Plot centroid
-                plt.scatter(centroids[i][0], centroids[i][1], c='red', marker='x', s=100)
-
-                # Gaussian contours
-                gaussian = multivariate_normal(mean=centroids[i], cov=np.cov(class_data, rowvar=False))
-                x, y = np.meshgrid(np.linspace(class_data[:, 0].min(), class_data[:, 0].max(), num=100),
-                                np.linspace(class_data[:, 1].min(), class_data[:, 1].max(), num=100))
-                z = np.dstack((x, y))
-                plt.contour(x, y, gaussian.pdf(z), colors=colors[i], levels=5)
-
-            # Draw a line between centroids
-            plt.plot([centroids[0][0], centroids[1][0]], [centroids[0][1], centroids[1][1]], 'r--')
-            distance = np.linalg.norm(centroids[0] - centroids[1])
-
-
-            plt.title('Distance metric: ' +str(np.round(bd,2)))
-            plt.xlabel('1st PC')
-            plt.ylabel('2nd PC')
-            plt.legend()
-            plt.savefig(self.save+'/Data/clusters_ann_'+str(sep)+'.png', dpi=300)
-            plt.close()
-
-        return bd
-
-
-
     def run(self):
 
         start = time.time()
         self.regname = 'reg_'+str(self.regime[0])+'_'+str(self.regime[-1])
+
+        self.first_sep_px = np.round((self.minsep*self.fwhm)-self.fwhm/2)
 
         # Set the H5 file where training data will be saved
         if self.h5file:
@@ -560,10 +419,31 @@ class generate():
         print('Starting time: '+str(datenow)+' ('+str(timenow)+')')
         print(19*'--')
 
-    
+        print(self.first_sep_px)
+        print(self.first_sep_px+self.fwhm)
+        svd = vip.psfsub.SVDecomposer(self.cube, 'annular', self.first_sep_px, self.first_sep_px+self.fwhm, verbose=False)
+        variance_firstann = svd.get_cevr(plot=False).cevr[0]
+        if variance_firstann<0.5:
+            self.snr_range = [self.snr_range[0]+1, self.snr_range[1]+1]
+            
+        print('variance first ann: ', variance_firstann)
+
         for sep in self.regime:
 
-            print(str(sep) + ' \u03BB/D:')
+            # Copy initial S/N range
+            srange = np.copy(self.snr_range)
+
+            # Compute the variance of the annulus
+            svd = vip.psfsub.SVDecomposer(self.cube, 'annular', sep*self.fwhm-self.fwhm/2, sep*self.fwhm+self.fwhm/2, verbose=False)
+            variance_ann = svd.get_cevr(plot=False).cevr[0]
+            print('variance ann: ', variance_ann)
+
+            # Compute the variance factor
+            self.variance_factor = np.round(variance_firstann/variance_ann,4)
+            print('Factor: ',self.variance_factor)
+            print(str(self.variance_factor*np.array(srange)))
+
+            print(str(sep) + ' \u03BB/D (CEVR at 1-PC: '+str(np.round(100*variance_ann,2))+'%):')
             
             # Generate C- class 
             t_cminus = time.time()
@@ -575,55 +455,16 @@ class generate():
                                                         proc_time)
             print(msg)
 
-            srange = np.copy(self.snr_range)
-            initial_nseq = np.copy(self.nseq_ann)
-            self.nseq_ann = 700
-
-            r=0
-            bd=0
-            while bd<15 or bd>30:
-                if r > 2:
-                    break
-
-                # Test C+ class
-                t_cplus = time.time()
-                res_cp = self.cplus_ann(sep*self.fwhm, snr_range = srange, augmentation=True, plot=True)
-                end = time.time()
-                proc_time = np.round(int(end-t_cplus)/60, 2)
-
-                bd = self.calculate_bdistance(res_cp[0], res_cm[0], sep, plot=True)
-                if bd <15:
-                    if bd>11:
-                        srange = [srange[0]+0.5, srange[1]+0.5]
-                    else:
-                        srange = [srange[0]+1, srange[1]+1]
-                    r+=1
-                if bd> 30:
-                    srange = [srange[0]-0.5, srange[1]-0.5]
-                    r+=2
-                
-                msg = '\t --> Test C+: MLAR={} S/N={} Inj.fluxes={} bd={} t={} min.'.format(res_cp[0].shape, 
-                                                            np.array(res_cp[1]).shape, self.frange, np.round(bd,2),
-                                                            proc_time)
-                print(msg)
-
             # Generate C+ class
-            self.nseq_ann = initial_nseq
             t_cplus = time.time()
-            res_cp = self.cplus_ann(sep*self.fwhm, snr_range = srange, augmentation=True, plot=True)
+            res_cp = self.cplus_ann(sep*self.fwhm, snr_range = self.variance_factor*np.array(srange), augmentation=True, plot=True)
             end = time.time()
             proc_time = np.round(int(end-t_cplus)/60, 2)
-            msg = '\t C+: MLAR={} S/N={} Inj.fluxes={} t={} min.'.format(res_cp[0].shape, 
+            msg = '\t C+: MLAR={} S/N={} Fluxes={} t={} min.'.format(res_cp[0].shape, 
                                                             np.array(res_cp[1]).shape, self.frange,
                                                             proc_time)
             print(msg)
 
-                
-
-
-                
-
-                
 
             if self.h5file:
                 # Split indices into train & validation
@@ -664,7 +505,33 @@ class generate():
             self.snr_cm  = np.concatenate(self.snr_cm)
             self.snr_cp  = np.concatenate(self.snr_cp)
 
-            self.remove_outliers()
+            # Clean C+ class
+            idx_to_keep=[]
+            removed=0
+            print(len(self.mlar_cp))
+            for i in range(len(self.mlar_cp)):
+                if np.max(self.snr_cp[i])>5:
+                    idx_to_keep.append(i)
+                else:
+                    removed+=1
+                    
+            self.mlar_cp = self.mlar_cp[idx_to_keep]
+            self.snr_cp = self.snr_cp[idx_to_keep]
+
+
+
+
+            print('Removed C+ sequences: ', removed)
+            print('New C+ shape: ', self.mlar_cp.shape)
+
+            # Match C- sequences
+            idx = np.random.choice(len(self.mlar_cm),len(self.mlar_cp), replace=False)
+            self.mlar_cm = self.mlar_cm[idx]
+            self.snr_cm = self.snr_cm[idx]
+            print('New C- shape: ', self.mlar_cm.shape)
+
+
+            #self.remove_outliers()
 
             idx = np.random.choice(len(self.mlar_cp), int(len(self.mlar_cp)/5), replace=False)
             vip.fits.write_fits(self.save+'/Data/cp_mlar_'+str(self.regname)+'.fits', array=np.array(self.mlar_cp[idx]))
@@ -681,4 +548,7 @@ class generate():
         end = time.time()
         proc_time = np.round(int(end-start)/60, 2)
         print('Total execution time: '+str(proc_time)+' min.\n')
+
+
+
 

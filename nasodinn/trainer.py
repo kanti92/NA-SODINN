@@ -14,7 +14,7 @@ import numpy as np
 import time
 import datetime
 from .utils import (h5_create_file, h5_create_group, h5_create_dataset, 
-                    h5_fill_dataset)
+                    h5_fill_dataset, pca_space)
 
 
 class train:
@@ -60,16 +60,12 @@ class train:
 
         
 
-    def __init__(self, pc_range, patch_size_px, train_size=0.7, max_epochs=15, batch_size=120, patience=5, 
+    def __init__(self,  pc_range, patch_size_px, train_size=0.7, max_epochs=15, batch_size=120, patience=5,
                  mindelta=0.001, lrate=0.003, h5file=False, savemodel=False, regime=False, mlar_cp=None, 
                  mlar_cm=None, snr_cp=None, snr_cm=None):
         
         self.pc_range   = pc_range
-        self.pclist     = np.arange(pc_range[0], pc_range[1], pc_range[2])
-        self.npcs       = len(self.pclist)
         self.patch_size = patch_size_px
-        self.mlar_shape = (self.npcs, self.patch_size, self.patch_size, 1)
-        self.snr_shape  = (self.npcs)
         self.train_size = train_size
         self.max_epochs = max_epochs
         self.batch_size = batch_size
@@ -79,11 +75,17 @@ class train:
         self.savemodel  = savemodel
         self.regime     = regime
         self.h5file     = h5file
+        self.npcs       = mlar_cp.shape[1]
+        self.mlar_shape = (self.npcs, self.patch_size, self.patch_size, 1)
+        self.snr_shape  = (self.npcs)
+    
+
         if not self.h5file:
             self.mlar_cp    = mlar_cp
             self.mlar_cm    = mlar_cm
             self.snr_cp     = snr_cp
             self.snr_cm     = snr_cm
+            
 
 
     

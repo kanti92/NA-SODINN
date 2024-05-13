@@ -51,13 +51,17 @@ class estimate_fluxes:
             Path to save outputs
     """
 
-    def __init__(self, cube, pa, psf, pxscale, snr_range, regime, pceval=1, ninj=50, save=False, plot=False, eval_mode='pca', nproc=1):
+    def __init__(self, cube, pa, psf, pxscale, snr_range, regime, fwhm=False, pceval=1, ninj=50, 
+                 save=False, plot=False, eval_mode='pca', nproc=1):
 
         self.cube      = cube
         self.pa        = pa
         self.pa_rev    = np.array([-1 * x for x in self.pa])
         self.psf       = psf
-        self.fwhm      = compute_fwhm(self.psf)
+        if fwhm:
+            self.fwhm = fwhm
+        else:
+            self.fwhm = compute_fwhm(self.psf)
         self.pxscale   = pxscale
         self.nproc     = nproc
         if len(regime)==1:

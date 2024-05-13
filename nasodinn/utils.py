@@ -163,6 +163,17 @@ def mproc_compute_rescube(cube, pa, fwhm, pc):
     return frame
 
 
+def pca_space(cube, inrad, outrad, variance, nframes):
+    svd = vip.psfsub.SVDecomposer(cube, 'annular', inrad, outrad, verbose=False)
+    pc = svd.cevr_to_ncomp(cevr=variance)
+
+    if pc >= nframes:
+        step = int(np.round(pc/nframes))
+    else:
+        step=1
+
+    return np.arange(1,pc, step)
+
 
 def normalize(array, mode='slice'):
 

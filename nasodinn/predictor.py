@@ -8,7 +8,7 @@ import datetime
 import numpy as np 
 import vip_hci as vip
 from vip_hci.config.utils_conf import pool_map, iterable
-from .utils import (compute_fwhm, mproc_crop_rescube, mproc_snr, mproc_crop, normalize, plot_random_sequences)
+from .utils import (compute_fwhm, mproc_crop_rescube, mproc_snr, mproc_crop, normalize, plot_random_sequences, pca_space)
 
 
 class predict:
@@ -51,20 +51,51 @@ class predict:
         
     """
 
-    def __init__(self, cube, pa, psf, pxscale, regime, patch_size, pc_range, model, foldername, nproc):
+    def __init__(self, cube, pa, psf, pxscale, regime, patch_size, pc_range, model, foldername, 
+                 maxvar, nfr_seq, fwhm=False,nproc=2):
 
         self.model      = model
         self.regime     = regime
         self.cube       = cube
         self.pa         = pa
         self.psf        = psf
-        self.fwhm       = compute_fwhm(self.psf)
+        if fwhm:
+            self.fwhm = fwhm
+        else:
+            self.fwhm = compute_fwhm(self.psf)
         self.pxscale    = pxscale
         self.patch_size = patch_size
         self.pc_range   = pc_range
-        self.pclist     = np.arange(pc_range[0], pc_range[1], pc_range[2])
         self.foldername = foldername
         self.nproc      = nproc
+        self.variance   = maxvar
+        self.nfr_seq    = nfr_seq
+
+        if pc_range:
+            self.pclist = np.arange(pc_range[0], pc_range[1], pc_range[2])
+        else:
+            if len(self.regime)>1:
+                self.pclist = pca_space(self.cube, 
+                                        self.regime[0]*self.fwhm, 
+                                        self.regime[-1]*self.fwhm, 
+                                        self.variance, self.nfr_seq)
+            if len(self.regime)==1:
+                self.pclist = pca_space(self.cube, 
+                                        self.regime[0]*self.fwhm, 
+                                        (self.regime[0]+1)*self.fwhm, 
+                                        self.variance, self.nfr_seq)        
+
+        newvar = np.copy(self.variance)
+        while len(self.pclist)<10:
+            newvar = newvar+0.002
+            self.pclist = pca_space(self.cube, 
+                                    self.regime[0]*self.fwhm, 
+                                    self.regime[-1]*self.fwhm, 
+                                    newvar, self.nfr_seq)
+
+
+
+ 
 
         
 
@@ -146,9 +177,12 @@ class predict:
         print(19*'--')
 
         self.detmap = np.zeros_like(self.cube[0])
-        self.check_detections_mlar=[]
-        self.check_detections_snr =[]
+        self.detections_mlar=[]
+        self.detections_snr =[]
+        self.detections_xy=[]
         for sep in self.regime:
+
+            ann_det =0
 
             # Generate MLAR structure per pixel
             self.c_inference_ann(sep*self.fwhm)
@@ -168,14 +202,20 @@ class predict:
 
                 self.detmap[y][x] = scores[i]
 
-                if scores[i]>0.9:
-                    self.check_detections_mlar.append(self.mlar_inf[i].reshape(self.mlar_inf[i].shape[:-1]))
-                    self.check_detections_snr.append(self.snr_inf[i])
+                
+                if scores[i]>0.5:
+                    ann_det+=1
+                    self.detections_mlar.append(self.mlar_inf[i].reshape(self.mlar_inf[i].shape[:-1]))
+                    self.detections_snr.append(self.snr_inf[i])
+                    self.detections_xy.append((y,x))
 
-            print(str(sep) + ' \u03BB/D: pixels to predict='+str(len(self.x_inf)))
+            print(str(sep) + ' \u03BB/D:')
+            print('\t Pixels to predict: ', len(self.x_inf))
+            print('\t Pixel >50% confidence: ', ann_det)
 
-        vip.fits.write_fits(fitsfilename=self.foldername+'/Detection_map/mlar_detections_'+str(self.regname)+'.fits', array=np.array(self.check_detections_mlar))
-        vip.fits.write_fits(fitsfilename=self.foldername+'/Detection_map/snr_detections_'+str(self.regname)+'.fits', array=np.array(self.check_detections_snr))
+        vip.fits.write_fits(fitsfilename=self.foldername+'/Detection_map/mlar_detections_'+str(self.regname)+'.fits', array=np.array(self.detections_mlar))
+        vip.fits.write_fits(fitsfilename=self.foldername+'/Detection_map/snr_detections_'+str(self.regname)+'.fits', array=np.array(self.detections_snr))
+        vip.fits.write_fits(fitsfilename=self.foldername+'/Detection_map/xy_detections_'+str(self.regname)+'.fits', array=np.array(self.detections_xy))
 
         end = time.time()
         proc_time = np.round(int(end-start)/60, 2)
