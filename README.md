@@ -57,7 +57,7 @@ NA-SODINN applies the trained model for each noise regime to generate detection 
 
 
 ## 2. Jupyter notebook tutorial
-One tutorial, in the form of Jupyter notebook, showcasing NA-SODINN's usage is available in the tutorial folder. In order to execute the notebook tutorials.
+One tutorial, in the form of Jupyter notebook, showcasing NA-SODINN's usage is available in the tutorial folder. 
 
 
 ## 3. Installation
