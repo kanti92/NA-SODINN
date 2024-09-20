@@ -5,6 +5,7 @@ Noise Adaptive (NA-) SODINN is a supervised deep learning algorithm designed for
 ## 1. Description of the algorithm
 The primary goal of NA-SODINN is to learn how to distinguish between residual noise and exoplanet signatures in ADI-PCA residual images. The core idea is that if the model can effectively differentiate between these two often closely overlapping classes, it will surpass traditional methods, such as S/N maps or manual inspection, in detecting new planetary candidates, ultimately enhancing detection limits.
 
+---
 ### 1.1. The training set
  NA-SODINN relies on two types of data structures: patch sequences (3D) and S/N curves (2D). It thus generates two classes of these data structures: patch sequences and S/N curves that contain exoplanet signatures, and patch sequences and S/N curves consisting only of image noise. Hereafter, these classes are referred to as C+ (with exoplanet signature) and C- (without) sequences. 
 
@@ -18,6 +19,7 @@ The primary goal of NA-SODINN is to learn how to distinguish between residual no
 
 One of the fingerprints of NA-SODINN is that it works in noise regimes: it generates as many training sets as noise regimes identified in the ADI-PCA processed frame field-of-view. The identification of these noise regimes is based on a novel technique, named PCA-pmaps, which allows to estimate the distance from the star in the ADI-PCA residual frame from which background noise starts to dominate over residual speckle noise. Please, see [(Cantero et al. 2023)](https://doi.org/10.1051/0004-6361/202346085) for more information about noise regimes in NA-SODINN.
 
+---
 ### 1.2. The model architecture
 The NA-SODINN network architecture is composed of two concatenated convolutional blocks. 
 - The first block contains a convolutional-LSTM (Shi et al. 2015) layer with 40 filters and a hyperbolic tangent activation function, and kernel and stride size
