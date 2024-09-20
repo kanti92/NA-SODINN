@@ -38,6 +38,7 @@ The network weights are initialized randomly using a Xavier uniform initializer,
 ### 1.3. The training process
 As we previously explained, NA-SODINN generates as many training sets (C+ and C- samples) as there are noise regimes identified. Consequently, it also trains a separate detection model for each noise regime. For instance, if NA-SODINN identifies two noise regimes in the final ADI-PCA processed frame—such as speckle- and background-dominated regions—it will train two distinct neural networks, one for each regime, using their respective training sets. This stratified approach improves training by tailoring weight optimization to the specific noise distribution, making the model more robust in distinguishing between planetary signals and noise.
 
+---
 ### 1.4. The inference: detection map
 After training separate models for each noise regime, it’s time to search for potential planetary candidates!
 
