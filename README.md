@@ -15,7 +15,7 @@ The primary goal of NA-SODINN is to learn how to distinguish between residual no
 
 - __C- class:__ C- sequences and C- curves are generated through the same steps as the C+ class. However, there is no injection this time at the coordinate (x,y).
 
-> It is important to remark that this training set is generated from the same ADI sequence where we aim to look for new planetary candidates. Later, we explain better this aspect.
+> It is important to note that the training set is generated from the same ADI sequence in which we search for new planetary candidates. We later explain this in more detail.
 
 One of the fingerprints of NA-SODINN is that it works in noise regimes: it generates as many training sets as noise regimes identified in the ADI-PCA processed frame field-of-view. The identification of these noise regimes is based on a novel technique, named PCA-pmaps, which allows to estimate the distance from the star in the ADI-PCA residual frame from which background noise starts to dominate over residual speckle noise. Please, see [(Cantero et al. 2023)](https://doi.org/10.1051/0004-6361/202346085) for more information about noise regimes in NA-SODINN.
 
@@ -47,9 +47,9 @@ NA-SODINN generates what is called a confidence map (or detection map). Each pix
 NA-SODINN applies the trained model for each noise regime to generate detection maps specific to that regime. For example, if a noise regime represents a speckle-dominated area, the model trained on that regime will create a detection map for it. After generating maps for all noise regimes, NA-SODINN combines them into one final detection map.
 
 ---
-> Now, you might be wondering: If the model is applied to the same ADI sequence from which the training data was generated, isn’t there a risk that the model will simply recognize the same noise patterns (C- samples) it saw during training? Doesn’t this limit the model’s ability to generalize to new, unseen data?
+> Now, you might be wondering: If the model is applied to the same ADI sequence from which the training data was generated, is not there a risk that the model will simply recognize the same noise patterns (C- samples) it saw during training? Doesn’t this limit the model’s ability to generalize to new, unseen data?
 
-> Good question! You’re right to be concerned, but there's an important detail: when we create the C- class for the training set, we apply a data augmentation strategy. This means we don’t use the exact same noise samples in training that exist in the ADI sequence. Instead, we augment the data by rotating, averaging, and shifting the C- samples. This process generates new, synthetic C- samples that still follow the same noise distribution but aren’t identical to the original data.
+> Good question! You are right to be concerned, but there is an important detail: when we create the C- class for the training set, we apply a data augmentation strategy. This means we do not use the exact same noise samples in training that exist in the ADI sequence. Instead, we augment the data by rotating, averaging, and shifting the C- samples. This process generates new, synthetic C- samples that still follow the same noise distribution but are not identical to the original data.
 
 > Why do we need this? The number of C- samples that can be generated from an ADI sequence is limited by the number of pixels. Unlike C+ samples, where you can inject companions with varying fluxes at the same pixel and generate multiple samples, each pixel in the C- class provides only one sample. This is a constraint to consider, especially for deep learning, where the size of the dataset is crucial for training. Furthermore, because NA-SODINN operates within noise regimes, the size of each training set is further limited by the size of the noise regime itself. This is where data augmentation becomes essential. By augmenting the C- class, we can overcome these limitations and ensure that the dataset remains sufficiently large for effective training.
 
