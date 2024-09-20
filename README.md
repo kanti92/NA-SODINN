@@ -46,7 +46,7 @@ NA-SODINN generates what is called a confidence map (or detection map). Each pix
 NA-SODINN applies the trained model for each noise regime to generate detection maps specific to that regime. For example, if a noise regime represents a speckle-dominated area, the model trained on that regime will create a detection map for it. After generating maps for all noise regimes, NA-SODINN combines them into one final detection map.
 
 ---
-Now, you might be wondering: If the model is applied to the same ADI sequence from which the training data was generated, isn’t there a risk that the model will simply recognize the same noise patterns (C- samples) it saw during training? Doesn’t this limit the model’s ability to generalize to new, unseen data?
+> Now, you might be wondering: If the model is applied to the same ADI sequence from which the training data was generated, isn’t there a risk that the model will simply recognize the same noise patterns (C- samples) it saw during training? Doesn’t this limit the model’s ability to generalize to new, unseen data?
 
 Good question! You’re right to be concerned, but there's an important detail: when we create the C- class for the training set, we apply a data augmentation strategy. This means we don’t use the exact same noise samples in training that exist in the ADI sequence. Instead, we augment the data by rotating, averaging, and shifting the C- samples. This process generates new, synthetic C- samples that still follow the same noise distribution but aren’t identical to the original data.
 
