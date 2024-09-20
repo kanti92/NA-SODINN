@@ -36,9 +36,9 @@ The network weights are initialized randomly using a Xavier uniform initializer,
 As we previously explained, NA-SODINN generates as many training sets (C+ and C- samples) as there are noise regimes identified. Consequently, it also trains a separate detection model for each noise regime. For instance, if NA-SODINN identifies two noise regimes in the final ADI-PCA processed frame—such as speckle- and background-dominated regions—it will train two distinct neural networks, one for each regime, using their respective training sets. This stratified approach improves training by tailoring weight optimization to the specific noise distribution, making the model more robust in distinguishing between planetary signals and noise.
 
 ### 1.4. The inference: detection map
-Once NA-SODINN is trained, it is time to look for potential candidates! :)
+Once NA-SODINN is trained, it's time to search for potential planetary candidates! :)
 
-The NA-SODINN inference process generates a confidence map (or detection map). Each pixel value in this map represents the score that NA-SODINN assigns to the patch sequence and S/N curves that are generated from this pixel (x,y) in the ADI sequence. 
+During the inference process, NA-SODINN generates a confidence map (or detection map). Each pixel value in this map represents the score assigned by NA-SODINN to the patch sequence and S/N curves originating from that specific pixel (x, y) in the ADI sequence.
 
 
 ## 2. Jupyter notebook tutorial
