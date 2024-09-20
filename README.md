@@ -36,16 +36,19 @@ The network weights are initialized randomly using a Xavier uniform initializer,
 As we previously explained, NA-SODINN generates as many training sets (C+ and C- samples) as there are noise regimes identified. Consequently, it also trains a separate detection model for each noise regime. For instance, if NA-SODINN identifies two noise regimes in the final ADI-PCA processed frame—such as speckle- and background-dominated regions—it will train two distinct neural networks, one for each regime, using their respective training sets. This stratified approach improves training by tailoring weight optimization to the specific noise distribution, making the model more robust in distinguishing between planetary signals and noise.
 
 ### 1.4. The inference: detection map
-Once NA-SODINN is trained, it's time to search for potential planetary candidates! 
-<span style="color:blue">But wait... where exactly?</span>
+After training separate models for each noise regime, it’s time to search for potential planetary candidates!
 
-<span style="color:red">But wait... where exactly? In the same ADI sequence from which the training sets were generated.
+NA-SODINN generates what is called a confidence map (or detection map). Each pixel in this map is assigned a score that reflects the model's confidence that a planetary signal is present at that specific pixel (x, y). These scores are based on the patch sequences and S/N curves extracted from the same ADI sequence used to create the training sets.
 
-Now, I know what you're probably thinking: _If I use the trained model to classify samples (patch sequences and S/N curves) from the same ADI sequence used to create the training set, isn't there a risk that the model will encounter the same C- samples it saw during training? I guess it does not matter for the C+ class since at the end, you are injecting with different fluxes._
+NA-SODINN applies the trained model for each noise regime to generate detection maps specific to that regime. For example, if a noise regime represents a speckle-dominated area, the model trained on that regime will create a detection map for it. After generating maps for all noise regimes, NA-SODINN combines them into one final detection map.
 
-You're absolutely right! But I left out that information on purpose. When we generate the C- class for the training set, we employ a data augmentation strategy (including rotations, averages, and shifts of the C- samples). This allows us to create new C- samples that, in principle, follow the same noise distribution as the originals. Moreover, there’s another reason for using data augmentation on the C- class. These newly generated C- samples are the ones used during training, ensuring the model doesn't overfit to the specific C- samples from the original data. Therefore...</span>
+Now, you might be wondering: If the model is applied to the same ADI sequence from which the training data was generated, isn’t there a risk that the model will simply recognize the same noise patterns (C- samples) it saw during training? Doesn’t this limit the model’s ability to generalize to new, unseen data?
 
-During the inference process, NA-SODINN generates a confidence map (or detection map). Each pixel value in this map represents the score assigned by NA-SODINN to the patch sequence and S/N curves originating from that specific pixel (x, y) in the ADI sequence.
+Good question! You’re right to be concerned, but there's an important detail: when we create the C- class for the training set, we apply a data augmentation strategy. This means we don’t use the exact same noise samples in training that exist in the ADI sequence. Instead, we augment the data by rotating, averaging, and shifting the C- samples. This process generates new, synthetic C- samples that still follow the same noise distribution but aren’t identical to the original data.
+
+Why do we do this? Data augmentation ensures that the model doesn’t overfit to specific noise samples from the training data. Instead, it learns the general noise distribution, which helps the model more accurately differentiate between noise and potential exoplanet signatures when applied to the ADI sequence during inference.
+
+
 
 
 ## 2. Jupyter notebook tutorial
