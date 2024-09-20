@@ -26,4 +26,7 @@ signal-to-noise ratio (S/N) curves, which complement spatio-temporal feature map
 ### The inference: detection map
 
 
-## 2. Tutorial
+## 2. Jupyter notebook tutorial
+
+
+## 3. Installation
