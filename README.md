@@ -15,7 +15,7 @@ NA-SODINN generates this training set from the same ADI sequence where we aim to
 
 - __C- sequences__ and __C- curves__ are generated through the same steps as C+ class. However, there is no injection this time at the coordinate (x,y).
 
-One of the important strategies that NA-SODINN follows is to generate as many training sets as noise regimes identified in the ADI-PCA processed frame. The identification of these noise regimes is based on a novel technique, named PCA-pmaps, which allows to estimate the distance from the star in the image from which background noise starts to dominate over residual speckle noise. See [(Cantero et al. 2023)](https://doi.org/10.1051/0004-6361/202346085) for more information about noise regimes.
+One of the important strategies that NA-SODINN follows is to generate as many training sets as noise regimes identified in the ADI-PCA processed frame field-of-view. The identification of these noise regimes is based on a novel technique, named PCA-pmaps, which allows to estimate the distance from the star in the image from which background noise starts to dominate over residual speckle noise. Please, see [(Cantero et al. 2023)](https://doi.org/10.1051/0004-6361/202346085) for more information about noise regimes.
 
 ### The model architecture
 The NA-SODINN network architecture is composed of two concatenated convolutional blocks. 
@@ -31,6 +31,7 @@ we refer to this output score as the model confidence.
 
 The network weights are initialized randomly using a Xavier uniform initializer, and are learned by back-propagation with a binary cross-entropy cost function.
 
+Remember, NA-SODINN generates as many traning sets as noise regimes. Therefore, it also trains as many detection models as noise regimes. 
 
 ### The inference: detection map
 
