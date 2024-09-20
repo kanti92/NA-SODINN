@@ -42,6 +42,7 @@ During the inference process, NA-SODINN generates a confidence map (or detection
 
 
 ## 2. Jupyter notebook tutorial
+Tutorials, in the form of Jupyter notebooks, showcasing VIP's usage and other resources such as test datasets are available in the VIP-extras repository. In order to execute the notebook tutorials, you will have to download or clone the VIP-extras repository, and open each tutorial locally with jupyter notebook. Alternatively, you can execute the notebooks directly on Binder (in the tutorials directory). The first (quick-start) notebook can be visualized online with nbviewer. If you are new to the Jupyter notebook application check out the beginner's guide.
 
 
 ## 3. Installation
