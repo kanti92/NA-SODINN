@@ -12,11 +12,11 @@ The primary goal of NA-SODINN is to learn how to distinguish between residual no
 
 - __C+ class:__ Each patch in a C+ sequence is generated through the following steps: (1) a fake companion (stellar PSF) is injected into a specific coordinate (x, y) within a given annulus, (2) PSF subtraction is performed using annular PCA, selecting a specific principal component K, and (3) a square patch is cropped around the (x, y) location in the final processed frame. This process is repeated for the same injection while varying the principal component K, creating a sequence that captures the spatial evolution of the injected planet across the PCA space. Similarly, a C+ curve is produced by measuring the S/N of the injection for each principal component K in the C+ sequence.
 
-- __C- class:__ __C- sequences__ and __C- curves__ are generated through the same steps as C+ class. However, there is no injection this time at the coordinate (x,y).
+- __C- class:__ C- sequences and C- curves are generated through the same steps as the C+ class. However, there is no injection this time at the coordinate (x,y).
 
 It is important to remark that this training set is generated from the same ADI sequence where we aim to look for new planetary candidates. Later, we explain better this aspect.
 
-One of the important strategies that NA-SODINN follows is to generate as many training sets as noise regimes identified in the ADI-PCA processed frame field-of-view. The identification of these noise regimes is based on a novel technique, named PCA-pmaps, which allows to estimate the distance from the star in the image from which background noise starts to dominate over residual speckle noise. Please, see [(Cantero et al. 2023)](https://doi.org/10.1051/0004-6361/202346085) for more information about noise regimes.
+One of the fingerprints of NA-SODINN is that it works in noise regimes: it generates as many training sets as noise regimes identified in the ADI-PCA processed frame field-of-view. The identification of these noise regimes is based on a novel technique, named PCA-pmaps, which allows to estimate the distance from the star in the image from which background noise starts to dominate over residual speckle noise. Please, see [(Cantero et al. 2023)](https://doi.org/10.1051/0004-6361/202346085) for more information about noise regimes.
 
 ### 1.2. The model architecture
 The NA-SODINN network architecture is composed of two concatenated convolutional blocks. 
@@ -33,9 +33,7 @@ we refer to this output score as the model confidence.
 The network weights are initialized randomly using a Xavier uniform initializer, and are learned by back-propagation with a binary cross-entropy cost function.
 
 ### 1.3. The training process
-Remember! 
-
-We have explained that NA-SODINN generates as many traning sets (C+ and C- samples) as noise regimes identified. Therefore, it also trains as many detection models as noise regimes. In other words, if NA-SODINN identifies two noise regimes in the final ADI-PCA processed frame, i.e. speckle- and background-dominated regimes, it will train two different neural networks, one for the speckle regime and the other for the background regime by using their respective training sets. This stratification strategy aims to improve the training by adapting the weight optimazation to a given noise distribution in such a way the model becomes more robust at distinguishing between what is a planet and what is just noise.
+As we previously explained, NA-SODINN generates as many training sets (C+ and C- samples) as there are noise regimes identified. Consequently, it also trains a separate detection model for each noise regime. For instance, if NA-SODINN identifies two noise regimes in the final ADI-PCA processed frame—such as speckle- and background-dominated regions—it will train two distinct neural networks, one for each regime, using their respective training sets. This stratified approach improves training by tailoring weight optimization to the specific noise distribution, making the model more robust in distinguishing between planetary signals and noise.
 
 ### 1.4. The inference: detection map
 Once NA-SODINN is trained, it is time to look for potential candidates! :)
