@@ -1,8 +1,8 @@
 # NA-SODINN
 
-Noise Adaptive (NA) SODINN is a supervised deep learning exoplanet detection algorithm in the field of high contrast imaging (HCI). By the moment, It is designed to find planets in angular differential imaging (ADI) cubes, but it could be extended to work in other differential imaging (DI) techniques, such as star spectral DI or star reference DI. 
+Noise Adaptive (NA) SODINN is a supervised deep learning algorithm designed for exoplanet detection in the field of high-contrast imaging (HCI). Currently, it is optimized for detecting planets in angular differential imaging (ADI) data sets. However, there is potential to extend its capabilities to other differential imaging (DI) techniques in the future, such as star spectral DI or star reference DI.
 
-NA-SODINN is a binary classifier based on a long-short-term-memory (LSTM) convolutional neural network (CNN). Its main task is to learn to distinguish between two classes of patch sequences: sequences that contain the exoplanet signature and sequences with just speckle+background noise. We name these clases as C+ and C- sequences hereafter. 
+NA-SODINN functions as a binary classifier built upon a long-short-term memory (LSTM) convolutional neural network (CNN). Its primary objective is to learn how to differentiate between two classes of patch sequences: those that contain exoplanet signatures and those consisting only of speckle noise and background interference. These classes are referred to as C+ (with exoplanet signature) and C- (without) sequences.
 
 ![Alt text](relative/path/to/image.png)
 
