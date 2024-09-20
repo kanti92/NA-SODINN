@@ -5,7 +5,7 @@ Noise Adaptive (NA) SODINN is a supervised deep learning algorithm designed for 
 ## Description
 
 ### The training set
-NA-SODINN works as a binary classifier built upon a long-short-term memory (LSTM) convolutional neural network (CNN). Its primary objective is to learn how to differentiate between two classes of patch sequences: those that contain exoplanet signatures and those consisting only of image noise. Hereafter, these classes are referred to as C+ (with exoplanet signature) and C- (without) sequences.
+The goal of NA-SODINN is to learn how to differentiate between two classes of patch sequences: those that contain exoplanet signatures and those consisting only of image noise. Hereafter, these classes are referred to as C+ (with exoplanet signature) and C- (without) sequences.
 
 ![Alt text](relative/path/to/image.png)
 
