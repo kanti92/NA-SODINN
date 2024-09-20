@@ -37,6 +37,9 @@ Remember!
 We have explained that NA-SODINN generates as many traning sets (C+ and C- samples) as noise regimes identified. Therefore, it also trains as many detection models as noise regimes. In other words, if NA-SODINN identifies two noise regimes in the final ADI-PCA processed frame, i.e. speckle- and background-dominated regimes, it will train two different neural networks, one for the speckle regime and the other for the background regime by using their respective training sets. This stratification strategy aims to improve the training by adapting the weight optimazation to a given noise distribution in such a way the model becomes more robust at distinguishing between what is a planet and what is just noise.
 
 ### The inference: detection map
+Once NA-SODINN is trained, it is time to look for potential candidates! :)
+
+The NA-SODINN inference process generates a confidence map (or detection map). Each pixel value in this map represents the score that NA-SODINN assigns to the patch sequence and S/N curves that are generated from this pixel (x,y) in the ADI sequence. 
 
 
 ## 2. Jupyter notebook tutorial
