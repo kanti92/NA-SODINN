@@ -34,7 +34,7 @@ The network weights are initialized randomly using a Xavier uniform initializer,
 ### The training process
 Remember! 
 
-We have explained that NA-SODINN generates as many traning sets (C+ and C- samples) as noise regimes identified. Therefore, it also trains as many detection models as noise regimes. In other words, if NA-SODINN identifies two noise regimes in the final ADI-PCA processed frame, i.e. speckle- and background-dominated regimes, it will train two different neural networks, one for the speckle regime and the other for the background regime by using their respective training sets. This stratification strategy aims to 
+We have explained that NA-SODINN generates as many traning sets (C+ and C- samples) as noise regimes identified. Therefore, it also trains as many detection models as noise regimes. In other words, if NA-SODINN identifies two noise regimes in the final ADI-PCA processed frame, i.e. speckle- and background-dominated regimes, it will train two different neural networks, one for the speckle regime and the other for the background regime by using their respective training sets. This stratification strategy aims to improve the training by adapting the weight optimazation to a given noise distribution in such a way the model becomes more robust at distinguishing between what is a planet and what is just noise.
 
 ### The inference: detection map
 
