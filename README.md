@@ -4,7 +4,7 @@ Noise Adaptive (NA) SODINN is a supervised deep learning exoplanet detection alg
 
 ![Alt text](relative/path/to/image.png)
 
-As a supervised technique, this learning process is done through fitting a training set that contains thousands of samples for both classes. NA-SODINN generates the training set from its input, an ADI sequence. Similar to SODINN, its predecessor, NA-SODINN generate a C+ patch sequence by injecting a fake companion (stellar PSF) into a 
+As any binary classifier, this learning process is done through fitting a training set that contains thousands of samples for both classes. NA-SODINN generates the training set from its input, an ADI sequence. Similar to SODINN, its predecessor, NA-SODINN generate a C+ patch sequence by injecting a fake companion (stellar PSF) into a 
 
 that better
 captures image noise correlations in ADI-processed frames by identifying noise regimes. The identification of these noise regimes
