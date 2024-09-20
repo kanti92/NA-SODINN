@@ -5,7 +5,7 @@ Noise Adaptive (NA-) SODINN is a supervised deep learning algorithm designed for
 ## 1. Description of the algorithm
 The primary goal of NA-SODINN is to learn how to distinguish between residual noise and exoplanet signatures in ADI-PCA residual images. The core idea is that if the model can effectively differentiate between these two often closely overlapping classes, it will outperform traditional methods, such as S/N maps or manual inspection, in detecting new planetary candidates.
 
-### 1.1 The training set
+### 1.1. The training set
  NA-SODINN relies on two types of data structures: patch sequences (3D) and S/N curves (2D). It thus generates two classes of these data structures: patch sequences and S/N curves that contain exoplanet signatures, and patch sequences and S/N curves consisting only of image noise. Hereafter, these classes are referred to as C+ (with exoplanet signature) and C- (without) sequences. 
 
 ![Alt text](relative/path/to/image.png)
@@ -18,7 +18,7 @@ It is important to remark that this training set is generated from the same ADI 
 
 One of the important strategies that NA-SODINN follows is to generate as many training sets as noise regimes identified in the ADI-PCA processed frame field-of-view. The identification of these noise regimes is based on a novel technique, named PCA-pmaps, which allows to estimate the distance from the star in the image from which background noise starts to dominate over residual speckle noise. Please, see [(Cantero et al. 2023)](https://doi.org/10.1051/0004-6361/202346085) for more information about noise regimes.
 
-### The model architecture
+### 1.2. The model architecture
 The NA-SODINN network architecture is composed of two concatenated convolutional blocks. 
 - The first block contains a convolutional-LSTM (Shi et al. 2015) layer with 40 filters and a hyperbolic tangent activation function, and kernel and stride size
 of (1,1), followed by a spatial 3D dropout (Srivastava et al. 2014) and a MaxPooling-3D (Boureau et al. 2010).
@@ -32,12 +32,12 @@ we refer to this output score as the model confidence.
 
 The network weights are initialized randomly using a Xavier uniform initializer, and are learned by back-propagation with a binary cross-entropy cost function.
 
-### The training process
+### 1.3. The training process
 Remember! 
 
 We have explained that NA-SODINN generates as many traning sets (C+ and C- samples) as noise regimes identified. Therefore, it also trains as many detection models as noise regimes. In other words, if NA-SODINN identifies two noise regimes in the final ADI-PCA processed frame, i.e. speckle- and background-dominated regimes, it will train two different neural networks, one for the speckle regime and the other for the background regime by using their respective training sets. This stratification strategy aims to improve the training by adapting the weight optimazation to a given noise distribution in such a way the model becomes more robust at distinguishing between what is a planet and what is just noise.
 
-### The inference: detection map
+### 1.4. The inference: detection map
 Once NA-SODINN is trained, it is time to look for potential candidates! :)
 
 The NA-SODINN inference process generates a confidence map (or detection map). Each pixel value in this map represents the score that NA-SODINN assigns to the patch sequence and S/N curves that are generated from this pixel (x,y) in the ADI sequence. 
