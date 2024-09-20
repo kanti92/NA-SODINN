@@ -37,6 +37,7 @@ As we previously explained, NA-SODINN generates as many training sets (C+ and C-
 
 ### 1.4. The inference: detection map
 Once NA-SODINN is trained, it's time to search for potential planetary candidates! 
+<span style="color:blue">But wait... where exactly?</span>
 
 <span style="color:red">But wait... where exactly? In the same ADI sequence from which the training sets were generated.
 
