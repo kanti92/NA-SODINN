@@ -14,7 +14,7 @@ The primary goal of NA-SODINN is to learn how to distinguish between residual no
 
 - __C- class:__ C- sequences and C- curves are generated through the same steps as the C+ class. However, there is no injection this time at the coordinate (x,y).
 
-It is important to remark that this training set is generated from the same ADI sequence where we aim to look for new planetary candidates. Later, we explain better this aspect.
+*It is important to remark that this training set is generated from the same ADI sequence where we aim to look for new planetary candidates. Later, we explain better this aspect.
 
 One of the fingerprints of NA-SODINN is that it works in noise regimes: it generates as many training sets as noise regimes identified in the ADI-PCA processed frame field-of-view. The identification of these noise regimes is based on a novel technique, named PCA-pmaps, which allows to estimate the distance from the star in the ADI-PCA residual frame from which background noise starts to dominate over residual speckle noise. Please, see [(Cantero et al. 2023)](https://doi.org/10.1051/0004-6361/202346085) for more information about noise regimes in NA-SODINN.
 
