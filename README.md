@@ -30,3 +30,7 @@ signal-to-noise ratio (S/N) curves, which complement spatio-temporal feature map
 
 
 ## 3. Installation
+
+## 4. References
+
+1. Author Name, "Title of the Paper," Journal Name, Volume, Pages, Year. DOI: [10.1051/0004-6361](	https://doi.org/10.1051/0004-6361/202346085)
