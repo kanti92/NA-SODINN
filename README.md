@@ -27,8 +27,9 @@ These first two blocks extract the feature maps, capturing all spatio-temporal c
 fully connected dense layer of 128 hidden units. Then, a rectifier linear unit (ReLU, Nair & Hinton 2010) is applied to the output of this layer followed by a dropout regularization layer. Finally, the output layer of the network consists of a sigmoid unit, which provides a normalized value between 0 and 1. 
 
 This value is usually referred as a "probability", however, it is known in computer vision that the output of a deep learning architecture normalized between 0 and 1 with classical activation functions (e.g. the sigmoid function) tends to be more binary, and therefore, it cannot be interpreted as a real probability. For this reason, from now on,
-we refer to this output score as the model confidence. The network weights are initialized randomly using a Xavier uniform
-initializer, and are learned by back-propagation with a binary cross-entropy cost function.
+we refer to this output score as the model confidence. 
+
+The network weights are initialized randomly using a Xavier uniform initializer, and are learned by back-propagation with a binary cross-entropy cost function.
 
 
 ### The inference: detection map
