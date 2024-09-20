@@ -20,3 +20,7 @@ captures image noise correlations in ADI-processed frames by identifying noise r
 is based on a novel technique, named PCA-pmaps, which allowed us to estimate the distance from the star in the image from which
 background noise started to dominate over residual speckle noise. NA-SODINN was also fed with local discriminators, such as
 signal-to-noise ratio (S/N) curves, which complement spatio-temporal feature maps during the model’s training. 
+
+### The model architecture
+
+### The inference: detection map
