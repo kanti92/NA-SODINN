@@ -17,7 +17,7 @@ NA-SODINN's main objective is to distinguish between residual noise and exoplane
 
 These samples are generated from the same ADI cube in which we aim to search for new planetary candidates:
 
-- __C+ class:__ A C+ patch sequence is generated with the following steps:
+- __C+ class:__ A C+ patch sequence is generated through the following steps:
   
   >__(1) Fake companion injection:__ A stellar PSF is injected at a specific location within a concentric annuli in the ADI cube. The flux of this injection is sampled from a pre-defined range to simulate various S/N levels.
   
