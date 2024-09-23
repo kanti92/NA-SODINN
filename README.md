@@ -8,8 +8,8 @@ NA-SODINN's main objective is to distinguish between residual noise and exoplane
 
 ### 1.1. The training set
  NA-SODINN trains a binary classifier using two types of data structures, patch sequences (3D) and S/N curves (2D). These data are categorized into two classes: 
- - C+ class: Patch sequences and S/N curves that contain exoplanet signal.
- - C- class: Patch sequences and S/N curves that contain just noise (no exoplanet).
+ - __C+ class:__ Patch sequences and S/N curves that contain exoplanet signal.
+ - __C- class:__ Patch sequences and S/N curves that contain just noise (no exoplanet).
 
 ![Alt text](relative/path/to/image.png)
 
