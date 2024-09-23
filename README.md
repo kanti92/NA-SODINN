@@ -71,6 +71,7 @@ The confidence score for each pixel is calculated based on the patch sequence an
 > But wait, is not there a risk of the model just recognizing the same noise patterns from the training data? Would not this limit its ability to generalize to new, unseen data?
 That’s a great question! You’re right to be concerned, but as mentioned before, NA-SODINN relies on data augmentation. When creating the C- class (noise samples) for training, we do not use the exact noise patterns from the ADI sequence. Instead, we apply augmentation techniques such as rotation, shifting, and averaging. This creates synthetic noise samples that maintain the same noise distribution but are different from the original data, helping the model generalize better. In other words, the inference samples used to generate the confidence map are not used for the training. 
 
+NA-SODINN applies each trained model to its corresponding noise regime, generating a confidence map specific to that regime. Finally, the individual maps from all noise regimes are combined into a single, comprehensive final detection map that highlights potential planetary signals across the entire image field-of-view.
 
 ---
 ## 2. Jupyter notebook tutorial
