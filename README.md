@@ -57,11 +57,11 @@ The network weights are initialized randomly using a Xavier uniform initializer,
 
 ---
 ### 1.3. The inference process
-After training separate models for each noise regime, it’s time to search for potential planetary candidates!
+Once the models for each noise regime are trained, NA-SODINN begins the search for potential planetary candidates.
 
-NA-SODINN generates what is called a confidence map (or detection map). Each pixel in this map is assigned a score that reflects the model's confidence that a planetary signal is present at that specific pixel (x, y). These scores are based on the patch sequences and S/N curves extracted from the same ADI sequence used to create the training sets.
+The result of this process is a confidence map (or detection map), which has the same structure as the original high-contrast image but with an important difference: instead of displaying image intensity, each pixel is assigned a confidence score. This score represents the model's confidence that an exoplanet signal is present at that specific location. The scores are derived from the patch sequences and S/N curves extracted from the ADI sequence used during training.
 
-NA-SODINN applies the trained model for each noise regime to generate detection maps specific to that regime. For example, if a noise regime represents a speckle-dominated area, the model trained on that regime will create a detection map for it. After generating maps for all noise regimes, NA-SODINN combines them into one final detection map.
+For each noise regime, NA-SODINN applies the corresponding trained model to generate a detection map tailored to that specific regime. Once maps are generated for all noise regimes, they are combined into a single, final detection map, providing a comprehensive view of potential planetary signals across the entire image.
 
 ---
 > Now, you might be wondering: If the model is applied to the same ADI sequence from which the training data was generated, is not there a risk that the model will simply recognize the same noise patterns (C- samples) it saw during training? Doesn’t this limit the model’s ability to generalize to new, unseen data?
