@@ -45,7 +45,7 @@ Note that the number of C- samples that can be generated from an ADI cube is dir
 ### 1.2. The model architecture
 The NA-SODINN network architecture is composed of two concatenated convolutional blocks. 
 
-- The first block contains a convolutional-LSTM (Shi et al. 2015) layer, hyperbolic tangent activation function, followed by a spatial 3D dropout (Srivastava et al. 2014) and a MaxPooling-3D (Boureau et al. 2010).
+- The first block contains a convolutional-LSTM [Shi et al. 2015](https://papers.nips.cc/paper_files/paper/2015/hash/07563a3fe3bbe7e3ba84431ad9d055af-Abstract.html) layer, hyperbolic tangent activation function, followed by a spatial 3D dropout (Srivastava et al. 2014) and a MaxPooling-3D (Boureau et al. 2010).
 - The second block contains the same except that it now has more kernels.
 
 These first two blocks extract the feature maps of patch sequences. After that, they are flattened, concatenated with their respective S/N curves, and sent to a
@@ -84,4 +84,4 @@ One tutorial, in the form of Jupyter notebook, showcasing NA-SODINN's usage is a
 1. C.Cantero, O. Absil, C.-H. Dahlqvist and M. Van Droogenbroeck. "NA-SODINN: A deep learning algorithm for exoplanet image detection based on residual noise regimes" A&A, 680, 24, 2023. DOI: [10.1051/0004-6361](	https://doi.org/10.1051/0004-6361/202346085)
 2. C. Marois, D. Lafreniere, R. Doyon, B. Macintosh, D. Nadeau. "Angular Differential Imaging: A Powerful High‐Contrast Imaging Technique" AJ, 641, 556-564, 2006. DOI: [10.1086/500401](https://iopscience.iop.org/article/10.1086/500401)
 3. C. A. Gomez Gonzalez, O. Absil1, and M. Van Droogenbroeck. "Supervised detection of exoplanets in high-contrast imaging sequences" A&A, 613, 13, 2018. DOI: [10.1051/0004-6361/202346085](https://www.aanda.org/articles/aa/abs/2018/05/aa31961-17/aa31961-17.html))
-4. X. Shi, Z. Chen, H. Wang, D-Y Yeung, W-K Wong, W-C Woo. "Convolutional LSTM Network: A Machine Learning Approach for Precipitation Nowcasting" NeurIPS, 1, 802-810, 2015. DOI: [https://www.aanda.org/articles/aa/abs/2018/05/aa31961-17/aa31961-17.html](https://papers.nips.cc/paper_files/paper/2015/hash/07563a3fe3bbe7e3ba84431ad9d055af-Abstract.html)))
+4. X. Shi, Z. Chen, H. Wang, D-Y Yeung, W-K Wong, W-C Woo. "Convolutional LSTM Network: A Machine Learning Approach for Precipitation Nowcasting" NeurIPS, 1, 802-810, 2015. DOI: [aa31961-17/aa31961-17](https://papers.nips.cc/paper_files/paper/2015/hash/07563a3fe3bbe7e3ba84431ad9d055af-Abstract.html)))
