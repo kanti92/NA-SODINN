@@ -15,6 +15,8 @@ NA-SODINN's main objective is to distinguish between residual noise and exoplane
 
 #### How C+ and C- classes are generated?
 
+These samples are generated from the same ADI sequence in which we aim to search for new planetary candidates:
+
 - __C+ class:__ Each patch in a C+ sequence is generated through the following three steps:
   
   (1) Fake companion injection: A stellar PSF is injected at a specific location within a concentric annulus in the ADI sequence. The flux of this injection is sampled from a pre-defined range to simulate various S/N levels.
@@ -31,7 +33,6 @@ This process is repeated thousands of times across different annuli of the ADI c
 
 Important note: One of the fingerprints of NA-SODINN is that it works in noise regimes. This means that it generates as many training sets as noise regimes identified in the ADI-PCA processed frame field-of-view. The identification of these noise regimes is based on a novel technique, named PCA-pmaps, which allows to estimate the distance from the star in the ADI-PCA residual frame from which background noise starts to dominate over residual speckle noise. Please, see [(Cantero et al. 2023)](https://doi.org/10.1051/0004-6361/202346085) for more information about noise regimes in NA-SODINN.
 
-> It is important to note that the training set is generated from the same ADI sequence in which we search for new planetary candidates. We later explain this in more detail.
 
 
 
