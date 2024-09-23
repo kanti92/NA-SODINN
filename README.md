@@ -7,7 +7,7 @@ The primary goal of NA-SODINN is to learn how to distinguish between residual no
 
 ---
 ### 1.1. The training set
- NA-SODINN relies on two types of data structures: patch sequences (3D) and S/N curves (2D). It thus generates two classes of these data structures: patch sequences and S/N curves that contain exoplanet signatures, and patch sequences and S/N curves consisting only of image noise. Hereafter, these classes are referred to as C+ (with exoplanet signature) and C- (without) sequences. 
+ NA-SODINN relies on two types of data structures for training the detection model: patch sequences (3D) and S/N curves (2D). AS a binary classifier, it generates two classes of these data structures: patch sequences and S/N curves that contain exoplanet signatures, and those consisting only of image noise. These classes are hereafter referred to as C+ (with exoplanet signature) and C- (without) sequences. 
 
 ![Alt text](relative/path/to/image.png)
 
