@@ -13,7 +13,7 @@ NA-SODINN's main objective is to distinguish between residual noise and exoplane
 
 ![Alt text](relative/path/to/image.png)
 
-#### But how these classes are created?
+#### How C+ and C- classes are generated?
 
 - __C+ class:__ Each patch in a C+ sequence is generated through the following three steps:
   
