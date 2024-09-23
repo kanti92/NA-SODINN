@@ -34,7 +34,7 @@ These samples are generated from the same ADI cube in which we aim to search for
 This process is repeated thousands of times across different annuli of the ADI cube to form a robust training dataset.
 
 #### Working in Noise Regimes:
-One of the fingerprints of NA-SODINN is its ability to work in noise regimes. It generates as many training sets as noise regimes (areas with distinct noise characteristics) identified in the ADI-PCA processed frame field-of-view. The identification of these noise regimes is based on a novel technique, named PCA-pmaps. Please, see [(Cantero et al. 2023)](https://doi.org/10.1051/0004-6361/202346085) for more information about noise regimes in NA-SODINN.
+One of the fingerprints of NA-SODINN is its ability to work in noise regimes. It generates as many training sets as noise regimes (areas with distinct noise characteristics) identified in the ADI-PCA processed frame field-of-view. The identification of these noise regimes is based on a novel technique, named PCA-pmaps. This approach allows the model to better adapt to different noise environments, improving its ability to detect planetary signals. Please, see [(Cantero et al. 2023)](https://doi.org/10.1051/0004-6361/202346085) for more information about noise regimes in NA-SODINN.
 
 
 
