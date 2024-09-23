@@ -38,22 +38,24 @@ To identify these noise regimes, NA-SODINN uses a novel technique called PCA-pma
 
 
 
-
 ---
 ### 1.2. The model architecture
 The NA-SODINN network architecture is composed of two concatenated convolutional blocks. 
+
 - The first block contains a convolutional-LSTM (Shi et al. 2015) layer with 40 filters and a hyperbolic tangent activation function, and kernel and stride size
 of (1,1), followed by a spatial 3D dropout (Srivastava et al. 2014) and a MaxPooling-3D (Boureau et al. 2010).
 - The second block contains the same except that it now has 80 filters, and kernel and stride size of (2,2).
 
-These first two blocks extract the feature maps, capturing all spatio-temporal correlations between pixels of C+ and C- sequences. After that, they are flattened and sent to a
+These first two blocks extract the feature maps. After that, they are flattened and sent to a
 fully connected dense layer of 128 hidden units. Then, a rectifier linear unit (ReLU, Nair & Hinton 2010) is applied to the output of this layer followed by a dropout regularization layer. Finally, the output layer of the network consists of a sigmoid unit, which provides a normalized value between 0 and 1. 
 
 The network weights are initialized randomly using a Xavier uniform initializer, and are learned by back-propagation with a binary cross-entropy cost function.
 
 ---
 ### 1.3. The training process
-NA-SODINN generates separate training sets for each identified noise regime, and trains a distinct detection model for each. For example, if two noise regimes are identified—one speckle-dominated and one background-dominated—NA-SODINN trains two separate models, one for each regime. This approach allows the model to better adapt to different noise environments, improving its ability to detect planetary signals.
+NA-SODINN generates separate training sets for each identified noise regime, and trains a distinct detection model for each. 
+
+When fiting a patch sequence (no matter the class) into the first and second convolutional blocks of the network, this creates a feature maps,  capturing all spatio-temporal correlations. These maps are then flattened and concatenated with its respective S/N curve. This feature vector is now the input of the dense layers.
 
 ---
 ### 1.4. The inference: detection map
