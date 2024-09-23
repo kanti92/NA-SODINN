@@ -7,9 +7,11 @@ The primary goal of NA-SODINN is to learn how to distinguish between residual no
 
 ---
 ### 1.1. The training set
- NA-SODINN relies on two types of data structures for training the detection model: patch sequences (3D) and S/N curves (2D). AS a binary classifier, it generates two classes of these data structures: patch sequences and S/N curves that contain exoplanet signatures, and those consisting only of image noise. These classes are hereafter referred to as C+ (with exoplanet signature) and C- (without) sequences. 
+ NA-SODINN relies on two types of data structures for training the detection model: patch sequences (3D) and S/N curves (2D). As a binary classifier, NA-SODINN generates two classes of these data structures: patch sequences and S/N curves that contain exoplanet signal, and those consisting only of image noise. These classes are hereafter referred to as C+ (with exoplanet signature) and C- (without) sequences. 
 
 ![Alt text](relative/path/to/image.png)
+
+#### but how these classes are created?
 
 - __C+ class:__ Each patch in a C+ sequence is generated through the following steps: (1) a fake companion (stellar PSF) is injected into a specific coordinate (x, y) within a given annulus, (2) PSF subtraction is performed using annular PCA, selecting a specific principal component K, and (3) a square patch is cropped around the (x, y) location in the final processed frame. This process is repeated for the same injection while varying the principal component K, creating a sequence that captures the spatial evolution of the injected planet across the PCA space. Similarly, a C+ curve is produced by measuring the S/N of the injection for each principal component K in the C+ sequence.
 
