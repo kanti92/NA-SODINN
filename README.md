@@ -15,9 +15,9 @@ NA-SODINN's main objective is to distinguish between residual noise and exoplane
 
 #### How C+ and C- classes are generated?
 
-These samples are generated from the same ADI sequence in which we aim to search for new planetary candidates:
+These samples are generated from the same ADI cube in which we aim to search for new planetary candidates:
 
-- __C+ class:__ Each patch in a C+ sequence is generated through the following three steps:
+- __C+ class:__ It contains data with injected exoplanet signals, generated in three main steps:
   
   (1) Fake companion injection: A stellar PSF is injected at a specific location within a concentric annulus in the ADI sequence. The flux of this injection is sampled from a pre-defined range to simulate various S/N levels.
   
