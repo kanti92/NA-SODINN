@@ -59,17 +59,21 @@ The network weights are initialized randomly using a Xavier uniform initializer,
 ### 1.3. The inference process
 Once the models for each noise regime are trained, NA-SODINN begins the search for potential planetary candidates.
 
-The result of this process is a confidence map (or detection map), which has the same structure as the original high-contrast image but with an important difference: instead of displaying image intensity, each pixel is assigned a confidence score. This score represents the model's confidence that an exoplanet signal is present at that specific location. The scores are derived from the patch sequences and S/N curves extracted from the ADI sequence used during training.
+The output of the process is a confidence map (or detection map). This map has the same layout as the original high-contrast image, but instead of displaying brightness or intensity, each pixel is assigned a score ranging from 0 to 1. This score represents the model’s confidence that an exoplanet signal is present at that specific location:
 
-For each noise regime, NA-SODINN applies the corresponding trained model to generate a detection map tailored to that specific regime. Once maps are generated for all noise regimes, they are combined into a single, final detection map, providing a comprehensive view of potential planetary signals across the entire image.
+- A score close to 0 means the model has low confidence that an exoplanet is present at that pixel.
+- A score close to 1 means the model has high confidence that an exoplanet signal is likely present at that pixel.
+
+This confidence score provides an intuitive way to identify regions where the model believes exoplanets might be, helping to guide further investigation.
+
+The confidence score for each pixel is calculated based on the patch sequence and S/N curve extracted from that pixel in the ADI sequence.
+
+> But wait, isn’t there a risk of the model just recognizing the same noise patterns from the training data? Wouldn’t this limit its ability to generalize to new, unseen data?
+That’s a great question! You’re right to be concerned, but NA-SODINN addresses this issue with data augmentation. When creating the C- class (noise samples) for training, we don’t use the exact noise patterns from the ADI sequence. Instead, we apply augmentation techniques such as rotation, shifting, and averaging. This creates synthetic noise samples that maintain the same noise distribution but are different from the original data, helping the model generalize better.
+
+> For each noise regime, NA-SODINN applies the corresponding trained model to generate a detection map tailored to that specific regime. Once maps are generated for all noise regimes, they are combined into a single, final detection map, providing a comprehensive view of potential planetary signals across the entire image.
 
 ---
-> Now, you might be wondering: If the model is applied to the same ADI sequence from which the training data was generated, is not there a risk that the model will simply recognize the same noise patterns (C- samples) it saw during training? Doesn’t this limit the model’s ability to generalize to new, unseen data?
-
-> Good question! You are right to be concerned, but there is an important detail: when we create the C- class for the training set, we apply a data augmentation strategy. This means we do not use the exact same noise samples in training that exist in the ADI sequence. Instead, we augment the data by rotating, averaging, and shifting the C- samples. This process generates new, synthetic C- samples that still follow the same noise distribution but are not identical to the original data.
-
-> Why do we need this? 
-
 
 
 ## 2. Jupyter notebook tutorial
