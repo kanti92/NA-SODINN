@@ -2,8 +2,10 @@
 
 NA-SODINN is a supervised deep learning algorithm designed for detecting exoplanets in high-contrast imaging (HCI) data, specifically optimized for Angular Differential Imaging (ADI, [Marois et al. 2006](https://iopscience.iop.org/article/10.1086/500401)). It is based on SODINN ([Gomez Gonzalez et al. 2018](https://www.aanda.org/articles/aa/abs/2018/05/aa31961-17/aa31961-17.html)), its predecessor.
 
-## 0. Necessary Context
-Imaging exoplanets (point-like sources) through ADI data implies a post-processing process. This process can be summarized in three basic steps: Model image noise from every frame in the ADI cube, subtract this model (which can partly subtract the planetary signal), derotate residual images according to the parallactic angle, and collapse the producing a final frame in which image noise have been flatenned while the signal of companions have been increased.
+## 0. Context
+Imaging exoplanets (point-like sources) orbiting a star through ADI can be summarized in three basic steps: 
+1. Model image noise from every frame in the ADI cube,
+2. subtract this model (which can partly subtract the planetary signal), derotate residual images according to the parallactic angle, and collapse the producing a final frame in which image noise have been flatenned while the signal of companions have been increased.
  
 ## 1. Algorithm's Overview
 The main goal of NA-SODINN is to disentangle exoplanet signatures from residual noise in ADI-PCA processed frames. In these processed frames, the exoplanet detection task normally relies on visual inspection and the use of statistical metrics such as the S/N maps that try to quantify the point like sources.  
