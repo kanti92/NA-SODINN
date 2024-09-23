@@ -17,11 +17,11 @@ The primary goal of NA-SODINN is to learn how to distinguish between residual no
   
   (1) First, a fake companion (stellar PSF) is injected into a specific coordinate (x, y) within a given concentric annulus in the ADI sequence. The flux of the injection is sampled from a pre-defined flux interval that corresponds to a given S/N range.
   
-  (2) After injecting the planet, PSF subtraction is performed using the annular PCA algorithm, which creates a residual image (or processed frame) where speckle image noise has been mostly removed, thus revealing the fake planetary injection in (x,y).
+  (2) After injecting the planet, PSF subtraction is performed using the annular PCA algorithm, which creates a residual image (or processed frame) where speckle image noise has been mostly removed, thus revealing the fake planetary injection in (x,y). Note that to use annular PCA, we need to select the number of principal components (refered to as K). 
   
   (3) Finally, a square patch is cropped around the (x, y) in this residual image, thus creating a smaller square image with the fake planet in the centre.
 
-This process is repeated for the same injection while varying the principal component K, creating a sequence that captures the spatial evolution of the injected planet across the PCA space. Similarly, a C+ curve is produced by measuring the S/N of the injection for each principal component K in the C+ sequence.
+  These two last steps (applying annular PCA and cropping the residual image around the injection coordinates)  are repeated for the same injection while varying the principal component K, creating a sequence that captures the spatial evolution of the injected planet across the PCA space. Similarly, a C+ curve is produced by measuring the S/N of the injection for each principal component K in the C+ sequence.
 
 - __C- class:__ C- sequences and C- curves are generated through the same steps as the C+ class. However, there is no injection this time at the coordinate (x,y).
 
