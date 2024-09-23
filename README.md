@@ -3,7 +3,11 @@
 NA-SODINN is a supervised deep learning algorithm designed for detecting exoplanets in high-contrast imaging (HCI) data, specifically optimized for Angular Differential Imaging (ADI, [Marois et al. 2006](https://iopscience.iop.org/article/10.1086/500401)). It is based on SODINN ([Gomez Gonzalez et al. 2018](https://www.aanda.org/articles/aa/abs/2018/05/aa31961-17/aa31961-17.html)), its predecessor.
  
 ## 1. Algorithm's Overview
-Like other image post-processing algorithms in HCI, NA-SODINN's primary goal is to distinguish between residual noise and exoplanet signals in ADI-PCA residual images. What makes NA-SODINN unique is its combination of neural networks and a deeper understanding of image noise, allowing it to learn this distinction more effectively. By harnessing the power of deep learning, NA-SODINN surpasses traditional methods, enhancing the detection of planetary candidates and extending detection limits.
+Imaging exoplanets (point-like sources) through ADI data implies a post-processing process. This process can be summarized in three basic steps: Model image noise from every frame in the ADI cube, subtract this model (which can partly subtract the planetary signal), derotate residual images according to the parallactic angle, and collapse the producing a final frame in which image noise have been flatenned while the signal of companions have been increased.
+
+The main goal of NA-SODINN is to disentangle exoplanet signatures from residual noise in ADI-PCA processed frames. In these processed frames, the exoplanet detection task normally relies on visual inspection and the use of statistical metrics such as the S/N maps that try to quantify the point like sources.  
+
+What makes NA-SODINN unique is its combination of neural networks and a deeper understanding of image noise, allowing it to learn this distinction more effectively. By harnessing the power of deep learning, NA-SODINN surpasses traditional methods, enhancing the detection of planetary candidates and extending detection limits.
 
 
 ### 1.1. The training set
