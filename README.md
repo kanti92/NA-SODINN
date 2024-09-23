@@ -45,9 +45,8 @@ Note that the number of C- samples that can be generated from an ADI cube is dir
 ### 1.2. The model architecture
 The NA-SODINN network architecture is composed of two concatenated convolutional blocks. 
 
-- The first block contains a convolutional-LSTM (Shi et al. 2015) layer with 40 filters and a hyperbolic tangent activation function, and kernel and stride size
-of (1,1), followed by a spatial 3D dropout (Srivastava et al. 2014) and a MaxPooling-3D (Boureau et al. 2010).
-- The second block contains the same except that it now has 80 filters, and kernel and stride size of (2,2).
+- The first block contains a convolutional-LSTM (Shi et al. 2015) layer, hyperbolic tangent activation function, followed by a spatial 3D dropout (Srivastava et al. 2014) and a MaxPooling-3D (Boureau et al. 2010).
+- The second block contains the same except that it now has more kernels.
 
 These first two blocks extract the feature maps of patch sequences. After that, they are flattened, concatenated with their respective S/N curve, and sent to a
 fully connected dense layer of 128 hidden units. Then, a rectifier linear unit (ReLU, Nair & Hinton 2010) is applied to the output of this layer followed by a dropout regularization layer. Finally, the output layer of the network consists of a sigmoid unit, which provides a normalized value between 0 and 1. 
