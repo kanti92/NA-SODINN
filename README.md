@@ -59,7 +59,7 @@ The network weights are initialized randomly using a Xavier uniform initializer,
 ### 1.3. The inference process
 Once the models for each noise regime are trained, NA-SODINN begins the search for potential planetary candidates.
 
-The output of the process is a confidence map (or detection map). This map has the same layout as the original high-contrast image, but instead of displaying brightness or intensity, each pixel is assigned a score ranging from 0 to 1. This score represents the model’s confidence that an exoplanet signal is present at that specific location:
+The output of the process is a __confidence map__ (or detection map). This map has the same layout as the original high-contrast image, but instead of displaying brightness or intensity, each pixel is assigned a score ranging from 0 to 1. This score represents the model’s confidence that an exoplanet signal is present at that specific location:
 
 - A score close to 0 means the model has low confidence that an exoplanet is present at that pixel.
 - A score close to 1 means the model has high confidence that an exoplanet signal is likely present at that pixel.
