@@ -27,7 +27,7 @@ These samples are generated from the same ADI cube in which we aim to search for
   
   >__(4) Sequence creation:__ Steps (2) + (3) are repeated across various principal components. This finally generates a sequence of patches that track the planet’s signal across the PCA space.
 
-  Similarly, the S/N curve is generated through same steps but instead of crooping the patch in (3), we measure the S/N of the central pixel. 
+  Similarly, the S/N curve is generated through same steps but instead of cropping the patch in (3), we measure the S/N of the central pixel. 
 
 - __C- class:__ The C- class is generated in the same way as the C+ class, except there is no planet injection. Patches and S/N curves are created using only the noise present in the images.
 
