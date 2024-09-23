@@ -13,11 +13,11 @@ The primary goal of NA-SODINN is to learn how to distinguish between residual no
 
 #### but how these classes are created?
 
-- __C+ class:__ Each patch in a C+ sequence is generated through the following steps:
+- __C+ class:__ Each patch in a C+ sequence is generated through the following three steps:
   
-  (1) a fake companion (stellar PSF) is injected into a specific coordinate (x, y) within a given annulus of the ADI sequence,
+  (1) First, a fake companion (stellar PSF) is injected into a specific coordinate (x, y) within a given annulus in the ADI sequence. The flux of the injection is sampled from a pre-defined flux range that corresponds to a given S/N range.
   
-  (2) PSF subtraction is performed using annular PCA, selecting a specific principal component K, and
+  (2) After that, PSF subtraction is performed using the annular PCA algorithm, which creates a residual image with the fake planetary signature visible in (x,y).
   
   (3) a square patch is cropped around the (x, y) location in the final processed frame. This process is repeated for the same injection while varying the principal component K, creating a sequence that captures the spatial evolution of the injected planet across the PCA space. Similarly, a C+ curve is produced by measuring the S/N of the injection for each principal component K in the C+ sequence.
 
