@@ -11,7 +11,7 @@ The primary goal of NA-SODINN is to learn how to distinguish between residual no
 
 ![Alt text](relative/path/to/image.png)
 
-#### but how these classes are created?
+#### But how these classes are created?
 
 - __C+ class:__ Each patch in a C+ sequence is generated through the following three steps:
   
@@ -21,7 +21,9 @@ The primary goal of NA-SODINN is to learn how to distinguish between residual no
   
   (3) Finally, a square patch is cropped around the (x, y) in this residual image, thus creating a smaller square image with the fake planet in the centre.
 
-  These two last steps (applying annular PCA and cropping the residual image around the injection coordinates)  are repeated for the same injection while varying the principal component K, creating a sequence that captures the spatial evolution of the injected planet across the PCA space. Similarly, a C+ curve is produced by measuring the S/N of the injection for each principal component K in the C+ sequence.
+  These two last steps (applying annular PCA and cropping)  are repeated varying the principal component K. Therefore, for a same injection, this creates a patch sequence that captures the spatial evolution of the injected planet across across different principal components.
+
+  A C+ S/N curve is produced by measuring the S/N of the injection for each principal component K in the C+ sequence. Thus it captures the signal evolution of the injection across the same space versus the noise evolution.  
 
 - __C- class:__ C- sequences and C- curves are generated through the same steps as the C+ class. However, there is no injection this time at the coordinate (x,y).
 
