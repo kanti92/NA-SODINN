@@ -19,9 +19,9 @@ These samples are generated from the same ADI cube in which we aim to search for
 
 - __C+ class:__ It contains data with injected exoplanet signals, generated in three main steps:
   
-  __(1) Fake companion injection:__ A stellar PSF is injected at a specific location within a concentric annulus in the ADI sequence. The flux of this injection is sampled from a pre-defined range to simulate various S/N levels.
+  >__(1) Fake companion injection:__ A stellar PSF is injected at a specific location within a concentric annulus in the ADI cube. The flux of this injection is sampled from a pre-defined range to simulate various S/N levels.
   
-  (2) PSF subtraction: After injection, the annular PCA algorithm is applied to remove speckle noise, revealing the injected exoplanet.
+  __(2) PSF subtraction:__ After injection, the annular PCA algorithm is applied to remove speckle noise, revealing the injected exoplanet.
   
   (3) Patch creation: A square patch is cropped around the injection in the residual image. This process is repeated across various PCA principal components, generating a sequence of patches that track the planet’s signal across noise-reduction levels.
 
