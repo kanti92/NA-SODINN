@@ -56,7 +56,7 @@ The network weights are initialized randomly using a Xavier uniform initializer,
 
 
 ---
-### 1.3. The inference: detection map
+### 1.3. The inference process
 After training separate models for each noise regime, it’s time to search for potential planetary candidates!
 
 NA-SODINN generates what is called a confidence map (or detection map). Each pixel in this map is assigned a score that reflects the model's confidence that a planetary signal is present at that specific pixel (x, y). These scores are based on the patch sequences and S/N curves extracted from the same ADI sequence used to create the training sets.
