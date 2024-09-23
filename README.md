@@ -68,14 +68,11 @@ This confidence score provides an intuitive way to identify regions where the mo
 
 The confidence score for each pixel is calculated based on the patch sequence and S/N curve extracted from that pixel in the ADI sequence.
 
-> But wait, isn’t there a risk of the model just recognizing the same noise patterns from the training data? Wouldn’t this limit its ability to generalize to new, unseen data?
-That’s a great question! You’re right to be concerned, but NA-SODINN addresses this issue with data augmentation. When creating the C- class (noise samples) for training, we don’t use the exact noise patterns from the ADI sequence. Instead, we apply augmentation techniques such as rotation, shifting, and averaging. This creates synthetic noise samples that maintain the same noise distribution but are different from the original data, helping the model generalize better.
+> But wait, is not there a risk of the model just recognizing the same noise patterns from the training data? Would not this limit its ability to generalize to new, unseen data?
+That’s a great question! You’re right to be concerned, but as mentioned before, NA-SODINN relies on data augmentation. When creating the C- class (noise samples) for training, we do not use the exact noise patterns from the ADI sequence. Instead, we apply augmentation techniques such as rotation, shifting, and averaging. This creates synthetic noise samples that maintain the same noise distribution but are different from the original data, helping the model generalize better. In other words, the inference samples used to generate the confidence map are not used for the training. 
 
-> For each noise regime, NA-SODINN applies the corresponding trained model to generate a detection map tailored to that specific regime. Once maps are generated for all noise regimes, they are combined into a single, final detection map, providing a comprehensive view of potential planetary signals across the entire image.
 
 ---
-
-
 ## 2. Jupyter notebook tutorial
 One tutorial, in the form of Jupyter notebook, showcasing NA-SODINN's usage is available in the tutorial folder. 
 
