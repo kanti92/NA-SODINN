@@ -1,9 +1,9 @@
 # NA-SODINN  [(Cantero et al. 2023)](https://doi.org/10.1051/0004-6361/202346085)
 
-Noise Adaptive (NA-) SODINN is a supervised deep learning algorithm designed for exoplanet detection in the field of high-contrast imaging (HCI). Currently, it is only optimized for detecting planets in angular differential imaging (ADI) data sets. However, there is potential to extend its capabilities to other differential imaging (DI) techniques in the future, such as spectral DI or star reference DI.
+NA-SODINN is a deep learning algorithm designed for detecting exoplanets in high-contrast imaging (HCI) data, specifically optimized for Angular Differential Imaging (ADI). While it currently focuses on ADI data, there is potential for future applications in other Differential Imaging (DI) techniques, such as Spectral DI or Star Reference DI.
 
 ## 1. Description of the algorithm
-The primary goal of NA-SODINN is to learn how to distinguish between residual noise and exoplanet signatures in ADI-PCA residual images. The core idea is that if the model can effectively differentiate between these two often closely overlapping classes, it will surpass traditional methods, such as S/N maps or manual inspection, in detecting new planetary candidates, ultimately enhancing detection limits.
+NA-SODINN's main objective is to distinguish between residual noise and exoplanet signatures in ADI-PCA residual images. By learning this distinction, it aims to outperform traditional methods like signal-to-noise (S/N) maps or manual inspections, improving the detection of planetary candidates and enhancing detection limits.
 
 ---
 ### 1.1. The training set
@@ -15,21 +15,23 @@ The primary goal of NA-SODINN is to learn how to distinguish between residual no
 
 - __C+ class:__ Each patch in a C+ sequence is generated through the following three steps:
   
-  (1) First, a fake companion (stellar PSF) is injected into a specific coordinate (x, y) within a given concentric annulus in the ADI sequence. The flux of the injection is sampled from a pre-defined flux interval that corresponds to a given S/N range.
+  (1) Fake companion injection: A stellar PSF is injected at a specific location within a concentric annulus in the ADI sequence. The flux of this injection is sampled from a pre-defined range to simulate various S/N levels.
   
-  (2) After injecting the planet, PSF subtraction is performed using the annular PCA algorithm, which creates a residual image (or processed frame) where speckle image noise has been mostly removed, thus revealing the fake planetary injection in (x,y). Note that to use annular PCA, we need to select the number of principal components (refered to as K). 
+  (2) PSF subtraction: After injection, the annular PCA algorithm is applied to remove speckle noise, revealing the injected exoplanet.
   
-  (3) Finally, a square patch is cropped around the (x, y) in this residual image, thus creating a smaller square image with the fake planet in the centre.
+  (3) Patch creation: A square patch is cropped around the injection in the residual image. This process is repeated across various PCA principal components, generating a sequence of patches that track the planet’s signal across noise-reduction levels.
 
-  These two last steps (applying annular PCA and cropping)  are repeated varying the principal component K. Therefore, for a same injection, this creates a patch sequence that captures the spatial evolution of the injected planet across across different principal components.
+ Similarly, the S/N curve tracks the signal-to-noise evolution of the injected planet as the number of principal components (K) increases.
 
-  A C+ S/N curve is produced by measuring the S/N of the injection for each principal component K in the C+ sequence. Thus it captures the signal evolution of the injection across the same space versus the noise evolution.  
+- __C- class:__ The C- class is generated in the same way as the C+ class, except there is no planet injection. Patches and S/N curves are created using only the noise present in the images.
 
-- __C- class:__ C- sequences and C- curves are generated through the same steps as the C+ class. However, there is no injection this time at the coordinate (x,y).
+This process is repeated thousands of times across different annuli of the ADI cube to form a robust training dataset.
+
+Important note: One of the fingerprints of NA-SODINN is that it works in noise regimes. This means that it generates as many training sets as noise regimes identified in the ADI-PCA processed frame field-of-view. The identification of these noise regimes is based on a novel technique, named PCA-pmaps, which allows to estimate the distance from the star in the ADI-PCA residual frame from which background noise starts to dominate over residual speckle noise. Please, see [(Cantero et al. 2023)](https://doi.org/10.1051/0004-6361/202346085) for more information about noise regimes in NA-SODINN.
 
 > It is important to note that the training set is generated from the same ADI sequence in which we search for new planetary candidates. We later explain this in more detail.
 
-One of the fingerprints of NA-SODINN is that it works in noise regimes: it generates as many training sets as noise regimes identified in the ADI-PCA processed frame field-of-view. The identification of these noise regimes is based on a novel technique, named PCA-pmaps, which allows to estimate the distance from the star in the ADI-PCA residual frame from which background noise starts to dominate over residual speckle noise. Please, see [(Cantero et al. 2023)](https://doi.org/10.1051/0004-6361/202346085) for more information about noise regimes in NA-SODINN.
+
 
 ---
 ### 1.2. The model architecture
