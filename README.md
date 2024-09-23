@@ -17,13 +17,15 @@ NA-SODINN's main objective is to distinguish between residual noise and exoplane
 
 These samples are generated from the same ADI cube in which we aim to search for new planetary candidates:
 
-- __C+ class:__ It contains data with injected exoplanet signals, generated in three main steps:
+- __C+ class:__ A C+ sequence is generated with the following steps:
   
   >__(1) Fake companion injection:__ A stellar PSF is injected at a specific location within a concentric annulus in the ADI cube. The flux of this injection is sampled from a pre-defined range to simulate various S/N levels.
   
   >__(2) PSF subtraction:__ After injection, the annular PCA algorithm is applied to remove speckle noise, revealing the injected exoplanet in the residual image.
   
-  >(3) Patch creation: A square patch is cropped around the injection in the residual image. This process is repeated across various PCA principal components, generating a sequence of patches that track the planet’s signal across noise-reduction levels.
+  >__(3) Patch creation:__ A square patch is cropped around the injection in the residual image.
+  
+  >__(4) Sequence creation:__ This process is repeated across various PCA principal components, generating a sequence of patches that track the planet’s signal across noise-reduction levels.
 
   Similarly, the S/N curve tracks the signal-to-noise evolution of the injected planet as the number of principal components (K) increases.
 
