@@ -31,11 +31,14 @@ These samples are generated from the same ADI cube in which we aim to search for
 
 - __C- class:__ The C- class is generated in the same way as the C+ class, except there is no planet injection. Patches and S/N curves are created using only the noise present in the images.
 
+
 #### Working in Noise Regimes:
 The process of generating C+ and C- samples (a training set) is repeated thousands of times across different concentric annuli within the ADI residual image. These annuli are grouped into noise regimes, which are areas that share similar noise characteristics. NA-SODINN creates a separate training set for each noise regime, so the number of training sets depends on how many noise regimes are identified.
 
 To identify these noise regimes, NA-SODINN uses a novel technique called PCA-pmaps, which helps the model recognize where different types of noise dominate in the image. By training separately on each noise regime, the model can adapt better to different noise environments, making it more effective at detecting exoplanets. Please, see [(Cantero et al. 2023)](https://doi.org/10.1051/0004-6361/202346085) for more information about noise regimes in NA-SODINN.
 
+#### Data augmentation: 
+Note that the number of C- samples that can be generated from an ADI cube is limited by the number of pixels in the field-of-view. Unlike C+ samples, where you can inject companions with varying fluxes at the same pixel and generate multiple samples, each pixel in the C- class provides only one sample. This is a constraint to consider, especially for deep learning, where the size of the dataset is crucial for training. Furthermore, because NA-SODINN operates within noise regimes, the size of each training set is further limited by the size of the noise regime itself. This is where data augmentation becomes essential. By augmenting the C- class through sequence averages, rotations and shifts, we can overcome these limitations and ensure that the dataset remains sufficiently large for effective training.
 
 
 ---
@@ -70,8 +73,7 @@ NA-SODINN applies the trained model for each noise regime to generate detection 
 
 > Good question! You are right to be concerned, but there is an important detail: when we create the C- class for the training set, we apply a data augmentation strategy. This means we do not use the exact same noise samples in training that exist in the ADI sequence. Instead, we augment the data by rotating, averaging, and shifting the C- samples. This process generates new, synthetic C- samples that still follow the same noise distribution but are not identical to the original data.
 
-> Why do we need this? The number of C- samples that can be generated from an ADI sequence is limited by the number of pixels. Unlike C+ samples, where you can inject companions with varying fluxes at the same pixel and generate multiple samples, each pixel in the C- class provides only one sample. This is a constraint to consider, especially for deep learning, where the size of the dataset is crucial for training. Furthermore, because NA-SODINN operates within noise regimes, the size of each training set is further limited by the size of the noise regime itself. This is where data augmentation becomes essential. By augmenting the C- class, we can overcome these limitations and ensure that the dataset remains sufficiently large for effective training.
-
+> Why do we need this? 
 
 
 
