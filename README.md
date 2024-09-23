@@ -49,19 +49,14 @@ The NA-SODINN network architecture is composed of two concatenated convolutional
 of (1,1), followed by a spatial 3D dropout (Srivastava et al. 2014) and a MaxPooling-3D (Boureau et al. 2010).
 - The second block contains the same except that it now has 80 filters, and kernel and stride size of (2,2).
 
-These first two blocks extract the feature maps. After that, they are flattened and sent to a
+These first two blocks extract the feature maps of patch sequences. After that, they are flattened, concatenated with their respective S/N curve, and sent to a
 fully connected dense layer of 128 hidden units. Then, a rectifier linear unit (ReLU, Nair & Hinton 2010) is applied to the output of this layer followed by a dropout regularization layer. Finally, the output layer of the network consists of a sigmoid unit, which provides a normalized value between 0 and 1. 
 
 The network weights are initialized randomly using a Xavier uniform initializer, and are learned by back-propagation with a binary cross-entropy cost function.
 
----
-### 1.3. The training process
-NA-SODINN generates separate training sets for each identified noise regime, and trains a distinct detection model for each. 
-
-When fiting a patch sequence (no matter the class) into the first and second convolutional blocks of the network, this creates a feature maps,  capturing all spatio-temporal correlations. These maps are then flattened and concatenated with its respective S/N curve. This feature vector is now the input of the dense layers.
 
 ---
-### 1.4. The inference: detection map
+### 1.3. The inference: detection map
 After training separate models for each noise regime, it’s time to search for potential planetary candidates!
 
 NA-SODINN generates what is called a confidence map (or detection map). Each pixel in this map is assigned a score that reflects the model's confidence that a planetary signal is present at that specific pixel (x, y). These scores are based on the patch sequences and S/N curves extracted from the same ADI sequence used to create the training sets.
