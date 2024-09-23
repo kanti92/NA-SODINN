@@ -49,7 +49,7 @@ The NA-SODINN network architecture is composed of two concatenated convolutional
 - The second block contains the same except that it now has more kernels.
 
 These first two blocks extract the feature maps of patch sequences. After that, they are flattened, concatenated with their respective S/N curves, and sent to a
-fully connected dense layer. Then, a rectifier linear unit (ReLU, Nair & Hinton 2010) is applied to the output of this layer followed by a dropout regularization layer. Finally, the output layer of the network consists of a sigmoid unit, which provides a normalized value between 0 and 1. 
+fully connected dense layer. Then, a rectifier linear unit (ReLU, Nair & Hinton 2010) is applied to the output of this layer followed by a dropout regularization layer. Finally, the output layer of the network consists of a sigmoid unit.
 
 The network weights are initialized randomly using a Xavier uniform initializer, and are learned by back-propagation with a __binary cross-entropy__ cost function.
 
