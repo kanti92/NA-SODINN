@@ -21,7 +21,7 @@ NA-SODINN's main objective is to distinguish between residual noise and exoplane
   
   (3) Patch creation: A square patch is cropped around the injection in the residual image. This process is repeated across various PCA principal components, generating a sequence of patches that track the planet’s signal across noise-reduction levels.
 
- Similarly, the S/N curve tracks the signal-to-noise evolution of the injected planet as the number of principal components (K) increases.
+  Similarly, the S/N curve tracks the signal-to-noise evolution of the injected planet as the number of principal components (K) increases.
 
 - __C- class:__ The C- class is generated in the same way as the C+ class, except there is no planet injection. Patches and S/N curves are created using only the noise present in the images.
 
