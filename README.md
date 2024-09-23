@@ -31,10 +31,10 @@ These samples are generated from the same ADI cube in which we aim to search for
 
 - __C- class:__ The C- class is generated in the same way as the C+ class, except there is no planet injection. Patches and S/N curves are created using only the noise present in the images.
 
-This process is repeated thousands of times across different annuli of the ADI cube to form a robust training dataset.
-
 #### Working in Noise Regimes:
-One of the fingerprints of NA-SODINN is its ability to work in noise regimes. It generates as many training sets as noise regimes (areas with distinct noise characteristics) identified in the ADI-PCA processed frame field-of-view. The identification of these noise regimes is based on a novel technique, named PCA-pmaps. This approach allows the model to better adapt to different noise environments, improving its ability to detect planetary signals. Please, see [(Cantero et al. 2023)](https://doi.org/10.1051/0004-6361/202346085) for more information about noise regimes in NA-SODINN.
+The process of generating C+ and C- samples (a training set) is repeated thousands of times across different concentric annuli within the ADI residual image. These annuli are grouped into noise regimes, which are areas that share similar noise characteristics. NA-SODINN creates a separate training set for each noise regime, so the number of training sets depends on how many noise regimes are identified.
+
+To identify these noise regimes, NA-SODINN uses a novel technique called PCA-pmaps, which helps the model recognize where different types of noise dominate in the image. By training separately on each noise regime, the model can adapt better to different noise environments, making it more effective at detecting exoplanets. Please, see [(Cantero et al. 2023)](https://doi.org/10.1051/0004-6361/202346085) for more information about noise regimes in NA-SODINN.
 
 
 
