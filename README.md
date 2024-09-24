@@ -14,10 +14,10 @@ Imaging exoplanets (point-like sources) through the ADI observing strategy can b
 
 
  
-## 1. Algorithm's Overview
-The main goal of NA-SODINN is to disentangle exoplanet signatures from residual noise in ADI-PCA processed frames. In these processed frames, the exoplanet detection task normally relies on visual inspection and the use of statistical metrics such as the S/N maps that try to quantify the point like sources.  
+## 1. Overview of NA-SODINN
+Traditionally, exoplanet detection in ADI-PCA processed frames (see Fig.1) relies on visually identifying pixel patches that resemble the instrumental PSF. However, this approach is limited by human perception, which is prone to bias and error. A common alternative is to use statistical metrics, such as S/N maps, to quantify potential detections. While these metrics provide useful insights, they often fail to fully assess the reliability or authenticity of exoplanet candidates.
 
-What makes NA-SODINN unique is its combination of neural networks and a deeper understanding of image noise, allowing it to learn this distinction more effectively. By harnessing the power of deep learning, NA-SODINN surpasses traditional methods, enhancing the detection of planetary candidates and extending detection limits.
+This is where NA-SODINN makes a significant difference. What sets NA-SODINN apart is its integration of neural networks with a deeper understanding of image noise, enabling it to effectively distinguish between true exoplanet signals and residual noise. By leveraging the power of deep learning, NA-SODINN outperforms traditional methods, improving the detection of planetary candidates and pushing the boundaries of detection limits.
 
 
 ### 1.1. The training set
