@@ -8,6 +8,9 @@ Imaging exoplanets (point-like sources) through ADI can be summarized in four ba
 2. __Derotate residuals:__ derotate residual images according to the parallactic angle,
 3. __Collapse:__ and collapse the producing a final frame in which image noise have been flatenned while the signal of companions have been increased.
 
+![Alt text](images/pca.png)
+
+
  
 ## 1. Algorithm's Overview
 The main goal of NA-SODINN is to disentangle exoplanet signatures from residual noise in ADI-PCA processed frames. In these processed frames, the exoplanet detection task normally relies on visual inspection and the use of statistical metrics such as the S/N maps that try to quantify the point like sources.  
@@ -20,7 +23,6 @@ What makes NA-SODINN unique is its combination of neural networks and a deeper u
  - __C+ class:__ Patch sequences and S/N curves that contain exoplanet signal.
  - __C- class:__ Patch sequences and S/N curves that contain just noise (no exoplanet).
 
-![Alt text](relative/path/to/image.png)
 
 #### How C+ and C- classes are generated?
 
