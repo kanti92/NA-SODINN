@@ -135,12 +135,14 @@ class generate():
                                         self.variance, self.nfr_seq)        
 
         newvar = np.copy(self.variance)
-        while len(self.pclist)<10:
+        while len(self.pclist)<self.nfr_seq: 
             newvar = newvar+0.002
             self.pclist = pca_space(self.cube, 
                                     self.regime[0]*self.fwhm, 
                                     self.regime[-1]*self.fwhm, 
                                     newvar, self.nfr_seq)
+            
+        print('pclist = ', self.pclist)
 
 
 
@@ -161,6 +163,9 @@ class generate():
                                           snr_range, self.regime, self.fwhm, self.pceval, 
                                           self.ninj,self.save+'/Injection_fluxes', plot, self.eval_mode, 
                                           self.nproc).run(sep)
+
+        # Used for contrast module   
+        self.ini_flux = self.frange[0]
 
         # Compute all pixel coordinates in the annulus
         cx,cy = vip.var.frame_center(self.cube[0])
@@ -226,7 +231,7 @@ class generate():
         
         
 
-    def cminus_ann(self, sep=2, original_samples_rate = 0.1, flip_samples_rate=1):
+    def cminus_ann(self, sep=2, original_samples_rate = 0.5, flip_samples_rate=1):
 
         '''
             Function that is used to generate C- sequences (noise) given an annulus and PC range. 
@@ -419,15 +424,12 @@ class generate():
         print('Starting time: '+str(datenow)+' ('+str(timenow)+')')
         print(19*'--')
 
-        print(self.first_sep_px)
-        print(self.first_sep_px+self.fwhm)
         svd = vip.psfsub.SVDecomposer(self.cube, 'annular', self.first_sep_px, self.first_sep_px+self.fwhm, verbose=False)
         variance_firstann = svd.get_cevr(plot=False).cevr[0]
-        if variance_firstann<0.5:
-            self.snr_range = [self.snr_range[0]+1, self.snr_range[1]+1]
             
         print('variance first ann: ', variance_firstann)
 
+        self.contrast_fluxes=[]
         for sep in self.regime:
 
             # Copy initial S/N range
@@ -441,7 +443,6 @@ class generate():
             # Compute the variance factor
             self.variance_factor = np.round(variance_firstann/variance_ann,4)
             print('Factor: ',self.variance_factor)
-            print(str(self.variance_factor*np.array(srange)))
 
             print(str(sep) + ' \u03BB/D (CEVR at 1-PC: '+str(np.round(100*variance_ann,2))+'%):')
             
@@ -457,13 +458,32 @@ class generate():
 
             # Generate C+ class
             t_cplus = time.time()
-            res_cp = self.cplus_ann(sep*self.fwhm, snr_range = self.variance_factor*np.array(srange), augmentation=True, plot=True)
+
+            # Correct S/N range according to number of frames in the cube
+            nframes = self.cube.shape[0]
+            if nframes<80:
+                if nframes>=50:
+                    newrange = [srange[0]+1, srange[1]+1]
+                else:
+                    if nframes>=30:
+                        newrange = [srange[0]+2, srange[1]+2]
+                    else:
+                        if nframes>=20:
+                            newrange = [srange[0]+2.5, srange[1]+2.5]
+                        else:
+                            newrange = [srange[0]+3, srange[1]+3]
+            else:
+                newrange = srange
+
+            res_cp = self.cplus_ann(sep*self.fwhm, snr_range = newrange, augmentation=True, plot=True)
             end = time.time()
             proc_time = np.round(int(end-t_cplus)/60, 2)
-            msg = '\t C+: MLAR={} S/N={} Fluxes={} t={} min.'.format(res_cp[0].shape, 
-                                                            np.array(res_cp[1]).shape, self.frange,
+            msg = '\t C+: MLAR={} S/N={} Fluxes={}  S/N range={} t={} min.'.format(res_cp[0].shape, 
+                                                            np.array(res_cp[1]).shape, self.frange, newrange,
                                                             proc_time)
             print(msg)
+
+            self.contrast_fluxes.append(self.ini_flux)
 
 
             if self.h5file:
@@ -497,6 +517,11 @@ class generate():
                 self.mlar_cp.append(res_cp[0])
                 self.snr_cm.append(res_cm[1])
                 self.snr_cp.append(res_cp[1])
+
+
+        # Saving predicted fluxes for each regime.
+        np.save(self.save+'/Injection_fluxes/fluxes.npy', np.array(self.contrast_fluxes))
+        print(np.array(self.contrast_fluxes))
             
 
         if not self.h5file:
@@ -510,7 +535,7 @@ class generate():
             removed=0
             print(len(self.mlar_cp))
             for i in range(len(self.mlar_cp)):
-                if np.max(self.snr_cp[i])>5:
+                if np.max(self.snr_cp[i])>5 and self.snr_cp[i][0]>1:
                     idx_to_keep.append(i)
                 else:
                     removed+=1
@@ -533,12 +558,12 @@ class generate():
 
             #self.remove_outliers()
 
-            idx = np.random.choice(len(self.mlar_cp), int(len(self.mlar_cp)/5), replace=False)
-            vip.fits.write_fits(self.save+'/Data/cp_mlar_'+str(self.regname)+'.fits', array=np.array(self.mlar_cp[idx]))
-            vip.fits.write_fits(self.save+'/Data/cp_snr_'+str(self.regname)+'.fits', array=np.array(self.snr_cp[idx]))
-            idx = np.random.choice(len(self.mlar_cm), int(len(self.mlar_cm)/5), replace=False)
-            vip.fits.write_fits(self.save+'/Data/cm_mlar_'+str(self.regname)+'.fits', array=np.array(self.mlar_cm[idx]))
-            vip.fits.write_fits(self.save+'/Data/cm_snr_'+str(self.regname)+'.fits', array=np.array(self.snr_cm[idx]))
+            #idx = np.random.choice(len(self.mlar_cp), int(len(self.mlar_cp)/5), replace=False)
+            #vip.fits.write_fits(self.save+'/Data/cp_mlar_'+str(self.regname)+'.fits', array=np.array(self.mlar_cp[idx]))
+            #vip.fits.write_fits(self.save+'/Data/cp_snr_'+str(self.regname)+'.fits', array=np.array(self.snr_cp[idx]))
+            #idx = np.random.choice(len(self.mlar_cm), int(len(self.mlar_cm)/5), replace=False)
+            #vip.fits.write_fits(self.save+'/Data/cm_mlar_'+str(self.regname)+'.fits', array=np.array(self.mlar_cm[idx]))
+            #vip.fits.write_fits(self.save+'/Data/cm_snr_'+str(self.regname)+'.fits', array=np.array(self.snr_cm[idx]))
 
 
         

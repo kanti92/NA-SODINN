@@ -5,14 +5,16 @@ __all__ = ['nasodinn']
 
 import vip_hci as vip
 from hciplot import plot_frames
+import matplotlib.pyplot as plt 
 import numpy as np 
 from .estimator_regimes import estimate_regimes
 from .generator import generate
 from .trainer import train
 from .predictor import predict 
-from .characterizer import characterize 
+from .contrast import contrast_curve
 from .utils import compute_fwhm, newfolder, print_system_info, binary_maps, save_parameters_to_file
 import warnings
+from scipy.interpolate import interp1d
 warnings.filterwarnings("ignore")
 
 
@@ -94,13 +96,13 @@ class nasodinn:
             Folder where results will be saved.
     """
 
-    def __init__(self, cube, pa, psf, pxscale, patch_size=2, pc_range=False, 
+    def __init__(self, cube, pa, psf, psfn, pxscale, patch_size=2, pc_range=False, 
                  snr_range=[1,3], pceval=1, nseq_ann=100, ninj=400, train_size=0.7, 
                  batch_size=120, max_epochs=20, patience=3, mindelta=0.001, lrate=0.003, maxvar=0.95, nfr_seq=12,
-                 da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, niter=200, minsep=False,
-                 min_aper_rollann=100, alpha=0.05, foldername=False, h5file=False, fwhm=False,
-                 save_gif=False, eval_mode='pca', characterize=False,  mcmc_nwalkers=100, 
-                 mcmc_miniter=200, mcmc_iterlimit=2000, burnin=0.3, conv_test='ac', threshold=0.9, 
+                 da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, niter=200, minsep=False, add_snr=True,
+                 min_aper_rollann=100, alpha=0.05, foldername=False, h5file=False, fwhm=False, thr_cc=0.9, 
+                 save_gif=False, eval_mode='pca', completeness=0.9, n_fc=20, characterize=False,  mcmc_nwalkers=100, 
+                 mcmc_miniter=200, mcmc_iterlimit=2000, burnin=0.3, conv_test='ac', estimate_contrast=False,
                  max_npeaks=4, imlib='opencv', interpolation='lanczos4', svd_mode='lapack', filename=None,
                  targetname=None, filter=None, instrument=None, obsdate=None, nproc=8):
     
@@ -134,6 +136,7 @@ class nasodinn:
             raise ValueError("Invalid psf: It contains NaN values")
         else:
             self.psf  = psf
+            self.psfn = psfn
             if fwhm:
                 self.fwhm = fwhm
                 print('FWHM set manually to '+str(fwhm)+' pxs')
@@ -298,7 +301,6 @@ class nasodinn:
         self.interpolation  = interpolation
         self.conv_test      = conv_test
         self.burnin         = burnin
-        self.threshold      = threshold
         self.max_npeaks     = max_npeaks
         self.targetname     = targetname
         self.filter         = filter
@@ -307,6 +309,12 @@ class nasodinn:
         self.filename       = filename
         self.maxvar         = maxvar
         self.nfr_seq        = nfr_seq
+        self.completeness   = completeness
+        self.n_fc           = n_fc
+        self.thr_cc         = thr_cc
+        self.estimate_contrast = estimate_contrast
+        self.add_snr        = add_snr
+     
 
         parameters = {
                       'Filename': self.filename,
@@ -319,7 +327,6 @@ class nasodinn:
                       'Frame size [px]': self.cube.shape[1],
                       'Field rotation [deg]': np.round((np.abs(self.pa[-1]-self.pa[0])),2),
                       'FWHM [px]': self.fwhm,
-                      None : None,
                       'Max. variance in PCA': self.maxvar,
                       'Nframes in per sequence': self.nfr_seq,
                       'Minimum samples in rolling annulus': self.min_aper_rollann,
@@ -350,14 +357,14 @@ class nasodinn:
 
 
     def estimate_noise_regimes(self):
-        self.estimate = estimate_regimes(self.cube, self.pa, self.psf, self.pc_range, self.maxvar, self.nfr_seq, 
+        self.estimate = estimate_regimes(self.cube, self.pa, self.psfn, self.pc_range, self.maxvar, self.nfr_seq, 
                                          self.min_aper_rollann, self.alpha, self.niter, self.gif, 
                                          self.foldername+'/Regimes', self.fwhm, self.minsep, self.nproc)
         self.estimate.run()
 
 
     def generate_training(self):
-        self.generate = generate(self.cube, self.pa, self.psf, self.pxscale, 
+        self.generate = generate(self.cube, self.pa, self.psfn, self.pxscale, 
                                  self.regime, self.patch_size, self.pc_range, self.maxvar, self.nfr_seq, 
                                  self.snr_range, self.pceval, self.nseq_ann, 
                                  self.ninj, self.da_rot_rate, self.da_avg_rate, 
@@ -380,7 +387,7 @@ class nasodinn:
         else:
             self.train = train(self.pc_range, self.patch_size, self.train_size, 
                                self.max_epochs, self.batch_size, self.patience, 
-                               self.mindelta, self.lrate, self.h5file, self.foldername+'/Models', 
+                               self.mindelta, self.lrate, self.add_snr, self.h5file, self.foldername+'/Models', 
                                self.regime, self.generate.mlar_cp, self.generate.mlar_cm,
                                self.generate.snr_cp, self.generate.snr_cm)
         self.train.run()
@@ -388,21 +395,20 @@ class nasodinn:
     
 
     def predict_detmap(self):
-        self.predict = predict(self.cube, self.pa, self.psf, self.pxscale, 
+        self.predict = predict(self.cube, self.pa, self.psfn, self.pxscale, 
                                self.regime, self.patch_size, self.pc_range, 
-                               self.model, self.foldername, self.maxvar, self.nfr_seq, self.fwhm, self.nproc)
+                               self.model, self.foldername, self.maxvar, self.nfr_seq, self.add_snr, self.fwhm, self.nproc)
         self.predict.run()
         self.detmap = self.predict.detmap
 
 
-    def characterize_candidates(self):
-        self.characterize = characterize(self.cube, self.pa, self.psf, self.pxscale, self.detmap, 
-                                         self.threshold, self.max_npeaks, self.pc_range, 
-                                         self.foldername+'/Characterization', self.mcmc_nwalkers, self.mcmc_miniter, 
-                                         self.mcmc_iterlimit, self.burnin, self.conv_test, 
-                                         self.imlib, self.interpolation, self.svd_mode, self.nproc)
-        self.characterize.run()
-                                
+    def compute_contrast_curve(self):
+        self.contrast = contrast_curve(self.cube, (-1)*self.pa, self.psf, self.psfn, self.model, self.ini_flux , 
+                                       self.regime, self.fwhm, self.pxscale, self.detmap, self.patch_size, self.maxvar, 
+                                       self.nfr_seq, self.pc_range, self.completeness, self.n_fc, self.thr_cc, self.foldername, 
+                                       self.nproc)
+        self.contrast.run()
+    
 
 
 
@@ -411,18 +417,27 @@ class nasodinn:
         # Estimate noise regimes across the FoV
         self.estimate_noise_regimes()
 
+    
         # Train a detection model per regime
         self.separated_maps=[]
+        self.trained_models=[]
+        self.ini_fluxes_contrast=[]
         for self.regime in self.estimate.regimes:
 
             self.generate_training()
-            self.train_model()
-            self.predict_detmap()
+            self.ini_fluxes_contrast.append(self.generate.contrast_fluxes)
 
+            self.train_model()
+            self.trained_models.append(self.model)
+            
+            self.predict_detmap()
+            vip.fits.write_fits(self.foldername+'/Detection_map/detmap_regime_'+str(self.regime[0])+'-'+str(self.regime[1])+'.fits', self.predict.detmap)
             self.separated_maps.append(self.predict.detmap)
 
-        self.detmap = sum(self.separated_maps)
+            
 
+        self.detmap = sum(self.separated_maps)
+        
         # Mask IWA 
         self.detmap_masked = vip.var.mask_circle(self.detmap, radius=self.detmap.shape[0]/2, fillwith=np.nan, mode='out')
         self.detmap_masked = vip.var.mask_circle(self.detmap_masked, radius=self.minsep*self.fwhm, fillwith=np.nan, mode='in')
@@ -449,7 +464,41 @@ class nasodinn:
             plot_frames((binmap1, binmap2, binmap3, binmap4), colorbar=False, cmap='ds9cool', show_center=True, 
                         ang_scale=True, label=(l1,l2,l3,l4), au_legend=True, pxscale=self.pxscale, label_size=13, 
                         horsp=0.01, save=self.foldername+'/Detection_map/binary_maps.png')
-            
-        # Characterize candidates that are deteted over a threshold
-        if self.charac_cand:
-            self.characterize_candidates()
+
+        if self.estimate_contrast:  
+
+            annulus = np.concatenate(self.estimate.regimes)
+            self.annulus_lambdaOverD = np.sort(annulus)
+            self.annulus_pixels = self.annulus_lambdaOverD*self.fwhm 
+            self.annulus_mas = self.annulus_pixels*self.pxscale*1000
+            np.save(self.foldername+'/Detection_map/annulus_mas.npy', self.annulus_mas)
+            np.save(self.foldername+'/Detection_map/plot_annulus_lambdaOverD.npy', self.annulus_lambdaOverD)
+
+            self.contrast_curve=[]
+            for i in range(len(self.estimate.regimes)):
+                self.model = self.trained_models[i]
+                self.regime = self.estimate.regimes[i]
+                self.ini_flux = self.ini_fluxes_contrast[i]
+                self.compute_contrast_curve()
+                self.contrast_curve.append(self.contrast.ccurve)
+                
+
+            self.contrast_curve = np.concatenate(self.contrast_curve)
+
+            f = interp1d(self.annulus_mas, self.contrast_curve, kind='cubic')
+            x_new = np.linspace(self.annulus_mas[0], self.annulus_mas[-1], 500)
+            y_new = f(x_new)
+
+            np.save(self.foldername+'/Detection_map/contrasts.npy', y_new)
+            np.save(self.foldername+'/Detection_map/angseps_mas.npy', x_new)
+
+            #plt.scatter(annulus, algo.contrast_curve)
+            plt.plot(x_new, y_new)
+            plt.yscale('log')
+            plt.yticks([10e-2, 10e-3, 10e-4, 10e-5, 10e-6, 10e-7, 10e-8])
+            plt.ylabel('95% completeness contrast')
+            plt.xlabel('Angular separation (mas)')
+            plt.xlim(self.annulus_mas[0], self.annulus_mas[-1])
+            plt.grid(alpha=0.2)
+            plt.savefig(self.foldername+'/Detection_map/contrast_curve.png', dpi=300)
+

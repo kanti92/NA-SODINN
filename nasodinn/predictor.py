@@ -52,7 +52,7 @@ class predict:
     """
 
     def __init__(self, cube, pa, psf, pxscale, regime, patch_size, pc_range, model, foldername, 
-                 maxvar, nfr_seq, fwhm=False,nproc=2):
+                 maxvar, nfr_seq, add_snr=True, fwhm=False,nproc=2):
 
         self.model      = model
         self.regime     = regime
@@ -70,6 +70,7 @@ class predict:
         self.nproc      = nproc
         self.variance   = maxvar
         self.nfr_seq    = nfr_seq
+        self.add_snr    = add_snr
 
         if pc_range:
             self.pclist = np.arange(pc_range[0], pc_range[1], pc_range[2])
@@ -86,12 +87,14 @@ class predict:
                                         self.variance, self.nfr_seq)        
 
         newvar = np.copy(self.variance)
-        while len(self.pclist)<10:
+        while len(self.pclist)<self.nfr_seq: 
             newvar = newvar+0.002
             self.pclist = pca_space(self.cube, 
                                     self.regime[0]*self.fwhm, 
                                     self.regime[-1]*self.fwhm, 
                                     newvar, self.nfr_seq)
+            
+        print('pclist = ', self.pclist)
 
 
 
@@ -193,7 +196,10 @@ class predict:
             self.snr_inf  = self.snr_inf.reshape(self.snr_inf.shape[0], self.snr_inf.shape[1])
 
             # Apply model
-            scores = self.model.predict([self.mlar_inf, self.snr_inf], verbose=False)
+            if self.add_snr:
+                scores = self.model.predict([self.mlar_inf, self.snr_inf], verbose=False)
+            else:
+                scores = self.model.predict([self.mlar_inf], verbose=False)
             scores = np.array(scores).flatten()
         
             for i in range(len(scores)):

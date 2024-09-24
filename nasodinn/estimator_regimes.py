@@ -65,7 +65,6 @@ class estimate_regimes:
     def __init__(self, cube, pa, psf, pc_range,variance=0.95, nframes=12, min_aper_rollann=100, alpha=0.05, niter=150, 
                  gif=False, save=False, fwhm=False, minsep=1, nproc=1):
         
-        
         self.cube = cube
         self.pa = pa
         self.pa_rev = np.array([-1 * x for x in self.pa])
@@ -85,6 +84,7 @@ class estimate_regimes:
         self.nfr_seq     = nframes
 
 
+    
         if pc_range:
             self.pclist = np.arange(pc_range[0], pc_range[1], pc_range[2])
         else:
@@ -92,7 +92,17 @@ class estimate_regimes:
                                     round(self.minsep*self.fwhm), 
                                     round(self.cube[0].shape[0]/2)-self.fwhm, 
                                     self.variance, self.nfr_seq)
-            print(self.pclist)
+            
+
+        newvar = np.copy(self.variance)
+        while len(self.pclist)<self.nfr_seq: 
+            newvar = newvar+0.002
+            self.pclist = pca_space(self.cube, 
+                                    round(self.minsep*self.fwhm), 
+                                    round(self.cube[0].shape[0]/2)-self.fwhm, 
+                                    newvar, self.nfr_seq)
+            
+        print('pclist = ', self.pclist)
 
 
 
@@ -649,6 +659,7 @@ class estimate_regimes:
         print('Background regimes (\u03BB/D) = ', str(self.bck_regimes)+'\n')
 
         self.regimes = self.merge_single_element_sublist(self.spk_regimes, self.bck_regimes)
+        self.regimes = sorted(self.regimes, key=lambda x: x[0])
         print('Regimes for generating: ', self.regimes)
 
         end = time.time()

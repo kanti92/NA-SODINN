@@ -27,6 +27,7 @@ from photutils.segmentation import detect_sources
 from photutils import find_peaks
 from skimage.draw import disk
 import h5py
+from tensorflow.keras.models import load_model
 
 
 def mproc_shift(data):
@@ -39,6 +40,15 @@ def mproc_snr(res_cube, fwhm, pc, x, y):
     return vip.metrics.snr(res_cube[pc], (x, y), fwhm, plot=False, 
                           verbose=False, exclude_negative_lobes=False, 
                           full_output=False) 
+
+
+
+def mproc_rescube(cube,pa, fwhm, sep, pc):
+
+    return vip.psfsub.pca_annulus(cube, pa, pc, annulus_width=3*fwhm, 
+                                        r_guess=sep, imlib='opencv', interpolation='lanczos4', 
+                                        nproc=1)
+
 
 
 
@@ -172,7 +182,7 @@ def pca_space(cube, inrad, outrad, variance, nframes):
     else:
         step=1
 
-    return np.arange(1,pc, step)
+    return np.arange(1,pc-step, step)
 
 
 def normalize(array, mode='slice'):
@@ -339,15 +349,9 @@ def read_set(foldername, cube_crop_size=300, psf_crop_size=20, drop=False):
 
 def save_parameters_to_file(parameters, filename):
     with open(filename, 'w') as f:
-        f.write(f"ADI sequence\n")
-        f.write(f"----------------\n")
         for key, value in parameters.items():
-            if value is None and key is None:
-                f.write(f"\n")
-                f.write(f"NA-SODINN parameters\n")
-                f.write(f"---------------------\n")
-            else:
-                f.write(f"{key}: {value}\n")
+            f.write(f"{key}: {value}\n")
+                
 
 
 def print_system_info():
@@ -472,6 +476,13 @@ def get_data_h5(folder, regime=[7,8], set='train', group=None, plot='mlar', n=20
                 print(label[i])
     
     return mlar, snr, label
+
+
+def load_trained_model(filename, summary=False):
+    model = load_model(filename)
+    if summary:
+        model.summary()
+    return model    
 
 
    

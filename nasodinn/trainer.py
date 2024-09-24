@@ -61,7 +61,7 @@ class train:
         
 
     def __init__(self,  pc_range, patch_size_px, train_size=0.7, max_epochs=15, batch_size=120, patience=5,
-                 mindelta=0.001, lrate=0.003, h5file=False, savemodel=False, regime=False, mlar_cp=None, 
+                 mindelta=0.001, lrate=0.003, add_snr=True, h5file=False, savemodel=False, regime=False, mlar_cp=None, 
                  mlar_cm=None, snr_cp=None, snr_cm=None):
         
         self.pc_range   = pc_range
@@ -78,6 +78,7 @@ class train:
         self.npcs       = mlar_cp.shape[1]
         self.mlar_shape = (self.npcs, self.patch_size, self.patch_size, 1)
         self.snr_shape  = (self.npcs)
+        self.add_snr    = add_snr
     
 
         if not self.h5file:
@@ -134,11 +135,14 @@ class train:
         snr_valid_res  = snr_valid.reshape(snr_valid.shape[0], snr_valid.shape[1])
 
         # Final training & validation sets
-        self.x_train = [mlar_train_res, snr_train_res]
-        self.x_valid = [mlar_valid_res, snr_valid_res]
+        if self.add_snr:
+            self.x_train = [mlar_train_res, snr_train_res]
+            self.x_valid = [mlar_valid_res, snr_valid_res]
+        else:
+            self.x_train = mlar_train_res
+            self.x_valid = mlar_valid_res
 
-        print('Training samples   = ', nsamples_train)
-        print('Validation samples = ', nsamples_total-nsamples_train)
+       
 
 
 
@@ -146,7 +150,11 @@ class train:
     def architecture(self):
         input_mlar = keras.Input(shape=self.mlar_shape, name='mlar_input')
         input_snr  = keras.Input(shape=self.snr_shape, name='snr_input')
-        self.input =[input_mlar, input_snr]
+
+        if self.add_snr:
+            self.input =[input_mlar, input_snr]
+        else:
+            self.input =input_mlar
 
         # 1st CONV-LSTM block 
         x = keras.layers.ConvLSTM2D(filters=40, kernel_size=(3,3), strides=(1,1),
@@ -171,7 +179,10 @@ class train:
         
 
         # Merge feature maps with S/N curves
-        merge = keras.layers.concatenate([x,input_snr])
+        if self.add_snr:
+            merge = keras.layers.concatenate([x,input_snr])
+        else:
+            merge = x
 
         # Last dense layers
         merged = keras.layers.Dense(128)(merge)
@@ -315,6 +326,8 @@ class train:
                                         callbacks=[early_stopping,mc], 
                                         shuffle=True)
         else:
+            print('Training samples   = ', len(self.x_train))
+            print('Validation samples = ', len(self.x_valid))
             self.hist = self.model.fit(self.x_train, self.y_train, batch_size=self.batch_size, 
                             epochs=self.max_epochs,initial_epoch=0, verbose=True, 
                             validation_data=(self.x_valid, self.y_valid),
