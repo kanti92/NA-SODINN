@@ -26,6 +26,8 @@ NA-SODINN reformulates the exoplanet detection task in ADI-PCA processed frames 
  - __C- class:__ Patch sequences and S/N curves that contain just noise (no exoplanet).
 
  ![Alt text](images/sequences.png)
+ *Figure 2: Example of C+ (injected planet )and C- (no injection, just noise) patch sequences*
+
 
 
 #### 1.1. How C+ and C- classes are generated?
@@ -43,6 +45,9 @@ These samples are generated from the same ADI cube in which we aim to search for
   >__(4) Sequence creation:__ Steps (2) + (3) are repeated across various principal components. This finally generates a sequence of patches that track the planet’s signal across the PCA space.
 
   Similarly, the S/N curve is generated through same steps but instead of cropping the patch in (3), we measure the S/N of the central pixel. 
+
+   ![Alt text](images/injection.png)
+ *Figure 3: Example of C+ (injected planet )and C- (no injection, just noise) patch sequences*
 
 - __C- class:__ The C- class is generated in the same way as the C+ class, except there is no planet injection. Patches and S/N curves are created using only the noise present in the images.
 
