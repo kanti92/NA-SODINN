@@ -10,7 +10,7 @@ Imaging exoplanets (point-like sources) through the ADI observing strategy can b
 4. __Combination:__ Finally, we combine all the residual images into a single image, the ADI-PCA processed frame. Here, the noise has been flattened, while the signal from potential planets is enhanced.
 
 ![Alt text](images/pca.png)
-*Figure 1: ADI steps using PCA to model the PSF.*
+*Figure 1: ADI steps using PCA to model the PSF. The red point on images represents an orbiting planet and the red line its trajectory along the ADI sequence.*
 
 
  
