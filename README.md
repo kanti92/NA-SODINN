@@ -25,6 +25,8 @@ NA-SODINN reformulates the exoplanet detection task in ADI-PCA processed frames 
  - __C+ class:__ Patch sequences and S/N curves that contain exoplanet signal.
  - __C- class:__ Patch sequences and S/N curves that contain just noise (no exoplanet).
 
+ ![Alt text](images/Captura de pantalla 2024-09-24 a las 13.55.42.png)
+
 
 #### 1.1. How C+ and C- classes are generated?
 
