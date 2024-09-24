@@ -9,6 +9,7 @@ Imaging exoplanets (point-like sources) through ADI can be summarized in four ba
 3. __Collapse:__ and collapse the producing a final frame in which image noise have been flatenned while the signal of companions have been increased.
 
 ![Alt text](images/pca.png)
+*Figure 1: This is the caption describing the training set diagram.*
 
 
  
