@@ -90,6 +90,9 @@ That’s a great question! You’re right to be concerned, but as mentioned befo
 
 NA-SODINN applies each trained model to its corresponding noise regime, generating a confidence map specific to that regime. Finally, the individual maps from all noise regimes are combined into a single, comprehensive final detection map that highlights potential planetary signals across the entire image field-of-view.
 
+ ![Alt text](images/detmap.png)
+ *Figure 4: Example of a NA-SODINN confidence map and its thresholded maps*
+
 This confidence map provides an intuitive way to identify regions where NA-SODINN believes exoplanets might be, helping to guide further investigation.
 
 ---
