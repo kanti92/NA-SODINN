@@ -20,13 +20,13 @@ Detecting exoplanets in ADI-PCA processed frames (see Fig. 1) has traditionally 
 ## Overview of NA-SODINN
 NA-SODINN reformulates the exoplanet detection task in ADI-PCA processed frames as a supervised learning problem. In supervised learning, a model is trained on labeled data to make predictions about unseen or future data. The term _supervised_ refers to the use of a ground truth or labeled examples where the desired output is already known. As a result, NA-SODINN learns to generalize and identify complex patterns in new, unseen data that traditional visual inspection or statistical metrics often miss. This allows the algorithm to distinguish between real exoplanet signals and residual noise with much greater accuracy, significantly enhancing the detection capabilities in high-contrast imaging.
 
-### 1.1. The training set
+### 1. The training set
  NA-SODINN trains a binary classifier using two types of data structures, patch sequences (3D) and S/N curves (2D). These data are categorized into two classes: 
  - __C+ class:__ Patch sequences and S/N curves that contain exoplanet signal.
  - __C- class:__ Patch sequences and S/N curves that contain just noise (no exoplanet).
 
 
-#### How C+ and C- classes are generated?
+#### 1.1. How C+ and C- classes are generated?
 
 These samples are generated from the same ADI cube in which we aim to search for new planetary candidates:
 
@@ -45,17 +45,17 @@ These samples are generated from the same ADI cube in which we aim to search for
 - __C- class:__ The C- class is generated in the same way as the C+ class, except there is no planet injection. Patches and S/N curves are created using only the noise present in the images.
 
 
-#### Working in Noise Regimes:
+#### 1.2. Working in Noise Regimes:
 The process of generating C+ and C- samples (a training set) is repeated thousands of times across different concentric annuli within the ADI residual image. These annuli are grouped into noise regimes, which are areas that share similar noise characteristics. NA-SODINN creates a separate training set for each noise regime, so the number of training sets depends on how many noise regimes are identified.
 
 To identify these noise regimes, NA-SODINN uses a novel technique called PCA-pmaps, which helps the model recognize where different types of noise dominate in the image. By training separately on each noise regime, the model can adapt better to different noise environments. Please, see [Cantero et al. 2023](https://doi.org/10.1051/0004-6361/202346085) for more information about noise regimes in NA-SODINN.
 
-#### Data augmentation: 
+#### 1.3. Data augmentation: 
 Note that the number of C- samples that can be generated from an ADI cube is directly limited by the number of pixels in the image field-of-view. Unlike C+ samples, where you can inject companions with varying fluxes at the same pixel and generate multiple samples, each pixel in the C- class provides only one sample. This is a constraint to consider, especially for deep learning, where the size of the dataset is crucial for avoiding underfiting and overfiting. Furthermore, because NA-SODINN operates within noise regimes, the size of each training set is further limited by the size of the noise regime itself. This is where data augmentation becomes essential. By augmenting the C- class through sequence averages, rotations and shifts, we can overcome these limitations and ensure that the dataset remains sufficiently large for effective training.
 
 
 ---
-### 1.2. The model architecture
+### 2. The model architecture
 The NA-SODINN network architecture is composed of two concatenated convolutional blocks. 
 
 - The first block contains a convolutional-LSTM ([Shi et al. 2015](https://papers.nips.cc/paper_files/paper/2015/hash/07563a3fe3bbe7e3ba84431ad9d055af-Abstract.html)) layer, hyperbolic tangent activation function, followed by a spatial 3D dropout ([Srivastava et al. 2014](https://jmlr.org/papers/v15/srivastava14a.html)) and a MaxPooling-3D (Boureau et al. 2010).
@@ -68,7 +68,7 @@ The network weights are initialized randomly using a Xavier uniform initializer,
 
 
 ---
-### 1.3. The inference process
+### 3. The inference process
 Once the models for each noise regime are trained, NA-SODINN begins the search for potential planetary candidates.
 
 The output of the process is a __confidence map__ (or detection map). This map has the same layout as the original high-contrast image, but instead of displaying brightness or intensity, each pixel is assigned a score ranging from 0 to 1. This score represents the model’s confidence that an exoplanet signal is present at that specific location:
@@ -86,13 +86,13 @@ NA-SODINN applies each trained model to its corresponding noise regime, generati
 This confidence map provides an intuitive way to identify regions where NA-SODINN believes exoplanets might be, helping to guide further investigation.
 
 ---
-## 2. Jupyter notebook tutorial
+## Jupyter notebook tutorial
 One tutorial, in the form of Jupyter notebook, showcasing NA-SODINN's usage is available in the tutorial folder. 
 
 
-## 3. Installation
+## Installation
 
-## 4. References
+## References
 
 1. C.Cantero, O. Absil, C.-H. Dahlqvist and M. Van Droogenbroeck. "NA-SODINN: A deep learning algorithm for exoplanet image detection based on residual noise regimes" A&A, 680, 24, 2023. DOI: [10.1051/0004-6361](	https://doi.org/10.1051/0004-6361/202346085)
 2. C. Marois, D. Lafreniere, R. Doyon, B. Macintosh, D. Nadeau. "Angular Differential Imaging: A Powerful High‐Contrast Imaging Technique" AJ, 641, 556-564, 2006. DOI: [10.1086/500401](https://iopscience.iop.org/article/10.1086/500401)
