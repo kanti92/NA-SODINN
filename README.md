@@ -10,14 +10,15 @@ Imaging exoplanets (point-like sources) through the ADI observing strategy can b
 4. __Combination:__ Finally, the derotated residual images are combined (or collapsed) into a single image referred to as __ADI-PCA processed frame__ (_E_ in Fig.1). This final image flattens the remaining noise and enhances any planetary signals, making them easier to detect.
 
 ![Alt text](images/pca.png)
-*Figure 1: ADI processing steps. Ai: ADI sequence with i-frames. The red point on each frame represents the planet  that is rotating around the star due to the Earth's rotation. The red line represents its trajectory. Bi: Modelling of the PSF of each frame using PCA. Ci: Residual images after subtraction the PSF model. Di: Residual images derotated according to the parallactic angle. E: Combining (using the median operation) all derotated images to produce the processed frame.*
+*Figure 1: ADI processing steps. Ai: ADI sequence with i-frames. The red point on each frame represents the planet  that is rotating around the star due to the Earth's rotation. The red line represents its trajectory. Bi: Modelling of the PSF of each frame using PCA. Ci: Residual images after subtraction the PSF model. Di: Residual images derotated according to the parallactic angle. E: Combining (using the median operation) all derotated images to produce the __processed frame__.*
 
 
  
 ## 1. Overview of NA-SODINN
-Traditionally, exoplanet detection in ADI-PCA processed frames (see Fig.1) relies on visually identifying pixel patches that resemble the instrumental PSF. However, this approach is limited by human perception, which is prone to bias and error. A common alternative is to use statistical metrics, such as S/N maps, to quantify potential detections. While these metrics provide useful insights, they often fail to fully assess the reliability or authenticity of exoplanet candidates.
+The task of exoplanet detection in ADI-PCA processed frames (see Fig.1) relies on visually identifying pixel patches that resemble the instrumental PSF. However, this approach is limited by human perception, which is prone to bias and error. A common alternative is to use statistical metrics, such as S/N maps, to quantify potential detections. While these metrics provide useful insights, they often fail to fully assess the reliability or authenticity of exoplanet candidates.
 
-This is where NA-SODINN makes a significant difference. What sets NA-SODINN apart is its integration of neural networks with a deeper understanding of image noise, enabling it to effectively distinguish between true exoplanet signals and residual noise. By leveraging the power of deep learning, NA-SODINN outperforms traditional methods, improving the detection of planetary candidates and pushing the boundaries of detection limits.
+This is where NA-SODINN makes a significant difference. It reformulates the exoplanet detection task over the processed frame as a supervised learning problem. Supervised learning aims to learn a model
+from labeled training data in order to make predictions about unseen or future data. The term supervised refers to the need of a ground truth or set of examples where the desired output signals (labels) are already known. This mapping from input data features to labels is learnt by a neural network that is fed with many examples of inputs and labels. As a result, NA-SODINN develops the ability to generalize and recognize patterns in new, unseen data, enabling it to distinguish between real exoplanet signals and residual noise with much higher accuracy than traditional methods.
 
 
 ### 1.1. The training set
