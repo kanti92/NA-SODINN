@@ -3,14 +3,14 @@
 NA-SODINN is a supervised deep learning algorithm designed for detecting exoplanets in high-contrast imaging (HCI) data, specifically optimized for Angular Differential Imaging (ADI, [Marois et al. 2006](https://iopscience.iop.org/article/10.1086/500401)). It is based on SODINN ([Gomez Gonzalez et al. 2018](https://www.aanda.org/articles/aa/abs/2018/05/aa31961-17/aa31961-17.html)), its predecessor.
 
 ## 0. Context: ADI-PCA
-Imaging exoplanets (point-like sources) through the ADI observing strategy can be summarized in five steps: 
-1. __Data acquisition:__ You take multiple images using a ground-based telescope with a coronagraph (a device that blocks out starlight) and an adaptive optics system. These images are taken while the Earth rotates, causing planets to move around the star in the images. However, the planets are hard to see because they are hidden by noise caused by starlight and other effects.
+Imaging exoplanets (point-like sources) through the ADI observing strategy can be summarized in few steps: 
+1. __Data acquisition:__ Exposures are taken using a ground-based telescope equipped with a coronagraph (to block out starlight) and adaptive optics. The telescope operates in pupil-stabilized mode, which means the telescope’s derotator is turned off. As a result, the field of view (which contains the exoplanet) rotates naturally with the parallactic angle due to the Earth’s rotation, while the telescope’s optics (including the speckle noise) remain fixed. Exposures are captured both before and after the target star crosses the zenith, since this is where the variation in parallactic angle is greatest. This rotational motion helps to differentiate between planetary signals (which rotate) and noise (which does not).
 2. __PSF subtraction:__ To detect the hidden planets, we first need to reduce the noise in the images. This is usually done through PCA, which models the PSF and it is subtracted from each image. The result is a new set of residual images where speckle noise has been partly reduced.
 3. __Derotate residuals:__ We then adjust the residual images so that the planet signals align properly by rotating them based on the angle at which they were originally captured.
 4. __Combination:__ Finally, we combine all the residual images into a single image, the ADI-PCA processed frame. Here, the noise has been flattened, while the signal from potential planets is enhanced.
 
 ![Alt text](images/pca.png)
-*Figure 1: This is the caption describing the training set diagram.*
+*Figure 1: ADI steps using PCA to model the PSF.*
 
 
  
