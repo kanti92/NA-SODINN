@@ -18,7 +18,7 @@ Detecting exoplanets in ADI-PCA processed frames (see Fig. 1) has traditionally 
 
 
 ## Overview of NA-SODINN
-NA-SODINN reformulates the exoplanet detection task in ADI-PCA processed frames as a supervised learning problem. In supervised learning, a model is trained on labeled data to make predictions about unseen or future data. The term _supervised_ refers to the use of a ground truth or labeled examples where the desired output is already known. As a result, NA-SODINN learns to generalize and identify complex patterns in new, unseen data that traditional visual inspection or statistical metrics often miss. This allows the algorithm to distinguish between real exoplanet signals and residual noise with much greater accuracy, significantly enhancing the detection capabilities in high-contrast imaging.
+NA-SODINN reformulates the exoplanet detection task in ADI-PCA processed frames as a supervised learning problem. In supervised learning, a model is trained on labeled data to make predictions about unseen or future data. The term _supervised_ refers to the use of a ground truth or labeled examples where the desired output is already known (e.g., the presence or absence of an exoplanet). As a result, NA-SODINN learns to generalize and identify complex patterns in new, unseen data that usual visual inspection or statistical metrics often miss. This allows the algorithm to distinguish between real exoplanet signals and residual noise with much greater accuracy, significantly enhancing the detection capabilities.
 
 ### 1. The training set
  NA-SODINN trains a binary classifier using two types of data structures, patch sequences (3D) and S/N curves (2D). These data are categorized into two classes: 
