@@ -47,7 +47,7 @@ These samples are generated from the same ADI cube in which we aim to search for
   Similarly, the S/N curve is generated through same steps but instead of cropping the patch in (3), we measure the S/N of the central pixel. 
 
    ![Alt text](images/injection.png)
- *Figure 3: Example of C+ (injected planet )and C- (no injection, just noise) patch sequences*
+ *Figure 3: Illustration of the generation process of a C+ sequence.*
 
 - __C- class:__ The C- class is generated in the same way as the C+ class, except there is no planet injection. Patches and S/N curves are created using only the noise present in the images.
 
