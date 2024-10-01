@@ -10,7 +10,7 @@ Imaging exoplanets (point-like sources) through the ADI observing strategy can b
 4. __Combination:__ Finally, the derotated residual images are combined (or collapsed) into a single image referred to as __ADI-PCA processed frame__ (_E_ in Fig.1). This final image flattens the remaining noise and enhances any planetary signals, making them easier to detect.
 
 ![Alt text](images/pca.png)
-*Figure 1: ADI processing steps. Ai: ADI sequence with i-frames. The red point on each frame represents the planet  that is rotating around the star due to the Earth's rotation. The red line represents its trajectory. Bi: Modelling of the PSF of each frame using PCA. Ci: Residual images after subtraction the PSF model. Di: Residual images derotated according to the parallactic angle. E: Combining (using the median operation) all derotated images to produce the __processed frame__.*
+*Figure 1: ADI processing steps. Ai: ADI sequence with i-frames. The red point on each frame represents the planet  that is rotating around the star due to the Earth's rotation. The red line represents its trajectory. Bi: Modelling of the PSF of each frame using PCA. Ci: Residual images after subtraction the PSF model. Di: Residual images derotated according to the parallactic angle. E: Combining (using the median operation) all derotated images to produce the __processed frame__. Credit: Gomez Gonzalet (2018)*
 
  
 ## The detection problem
@@ -26,7 +26,7 @@ NA-SODINN reformulates the exoplanet detection task in ADI-PCA processed frames 
  - __C- class:__ Patch sequences and S/N curves that contain just noise (no exoplanet).
 
  ![Alt text](images/sequences.png)
- *Figure 2: Example of C+ (injected planet )and C- (no injection, just noise) patch sequences*
+ *Figure 2: Example of C+ (injected planet )and C- (no injection, just noise) patch sequences. Credit: Cantero et al. 2023*
 
 
 
@@ -47,7 +47,7 @@ These samples are generated from the same ADI cube in which we aim to search for
   Similarly, the S/N curve is generated through same steps but instead of cropping the patch in (3), we measure the S/N of the central pixel. 
 
    ![Alt text](images/injection.png)
- *Figure 3: Illustration of the generation process of a C+ sequence.*
+ *Figure 3: Illustration of the generation process of a C+ sequence. Credit: Cantero et al. 2023*
 
 - __C- class:__ The C- class is generated in the same way as the C+ class, except there is no planet injection. Patches and S/N curves are created using only the noise present in the images.
 
@@ -91,7 +91,7 @@ That’s a great question! You’re right to be concerned, but as mentioned befo
 NA-SODINN applies each trained model to its corresponding noise regime, generating a confidence map specific to that regime. Finally, the individual maps from all noise regimes are combined into a single, comprehensive final detection map that highlights potential planetary signals across the entire image field-of-view.
 
  ![Alt text](images/detmap.png)
- *Figure 4: Example of a NA-SODINN confidence map and its thresholded maps*
+ *Figure 4: Example of a NA-SODINN confidence map and its thresholded maps. Credit: Cantero et al. 2023*
 
 This confidence map provides an intuitive way to identify regions where NA-SODINN believes exoplanets might be, helping to guide further investigation.
 
