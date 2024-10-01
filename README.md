@@ -10,7 +10,7 @@ Imaging exoplanets (point-like sources) through the ADI observing strategy can b
 4. __Combination:__ Finally, the derotated residual images are combined (or collapsed) into a single image referred to as __ADI-PCA processed frame__ (_E_ in Fig.1). This final image flattens the remaining noise and enhances any planetary signals, making them easier to detect.
 
 ![Alt text](images/pca.png)
-*Figure 1: ADI processing steps. Ai: ADI sequence with i-frames. The red point on each frame represents the planet  that is rotating around the star due to the Earth's rotation. The red line represents its trajectory. Bi: Modelling of the PSF of each frame using PCA. Ci: Residual images after subtraction the PSF model. Di: Residual images derotated according to the parallactic angle. E: Combining (using the median operation) all derotated images to produce the __processed frame__. Credit: Gomez Gonzalet (2018)*
+*Figure 1: ADI processing steps. Ai: ADI sequence with i-frames. The red point on each frame represents the planet  that is rotating around the star due to the Earth's rotation. The red line represents its trajectory. Bi: Modelling of the PSF of each frame using PCA. Ci: Residual images after subtraction the PSF model. Di: Residual images derotated according to the parallactic angle. E: Combining (using the median operation) all derotated images to produce the __processed frame__. Credit: Gomez Gonzalez (2018)*
 
  
 ## The detection problem
