@@ -293,17 +293,20 @@ def compute_snrmap(frame, fwhm, nproc=1):
 
 def compute_ppf(cube, pa, fwhm, mode='pca', pc=5, drot=1, imlib='opencv'):
     if mode=='medsub':
-        return vip.psfsub.median_sub(cube, pa, fwhm=fwhm, radius_int=fwhm, asize=fwhm, verbose=False)
+        return vip.psfsub.median_sub(cube, pa, fwhm=fwhm, radius_int=fwhm, asize=fwhm, 
+                                     verbose=False)
     elif mode=='fpca':
-        return vip.psfsub.pca(cube, pa, ncomp=pc, imlib=imlib, nproc=1, delta_rot=drot, verbose=False)
+        return vip.psfsub.pca(cube, pa, ncomp=pc, imlib=imlib, nproc=1, delta_rot=drot, 
+                              verbose=False)
     elif mode=='apca':
-        return vip.psfsub.pca_annular(cube, pa, radius_int=2*fwhm, fwhm=fwhm, asize=fwhm, delta_rot=drot,
+        return vip.psfsub.pca_annular(cube, pa, radius_int=2*fwhm, fwhm=fwhm, asize=fwhm, 
+                                      delta_rot=drot,
                                       ncomp=pc, nproc=1, imlib=imlib, verbose=False)
     elif mode=='nmf':
         return vip.psfsub.nmf(cube,pa,pc,delta_rot=drot,fwhm=fwhm,verbose=False)
     elif mode=='anmf':
-        return vip.psfsub.nmf_annular(cube,pa, radius_int=2*fwhm, fwhm=fwhm, asize=fwhm, delta_rot=1, 
-                                      ncomp=5, imlib=imlib, verbose=False)
+        return vip.psfsub.nmf_annular(cube,pa, radius_int=2*fwhm, fwhm=fwhm, asize=fwhm, 
+                                      delta_rot=1, ncomp=5, imlib=imlib, verbose=False)
     else:
         print('Wrong mode!')
         

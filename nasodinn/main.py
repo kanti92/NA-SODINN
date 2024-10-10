@@ -12,6 +12,7 @@ from .generator import generate
 from .trainer import train
 from .predictor import predict 
 from .contrast import contrast_curve
+from .thresholder import threshold
 from .utils import compute_fwhm, newfolder, print_system_info, binary_maps, save_parameters_to_file
 import warnings
 from scipy.interpolate import interp1d
@@ -98,12 +99,14 @@ class nasodinn:
 
     def __init__(self, cube, pa, psfn, pxscale, psf=None, patch_size=2, pc_range=False, 
                  snr_range=[1,3], pceval=1, nseq_ann=100, ninj=300, train_size=0.7, 
-                 batch_size=120, max_epochs=20, patience=3, mindelta=0.001, lrate=0.003, maxvar=0.95, nfr_seq=12,
-                 da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, niter=200, minsep=2, add_snr=True,
-                 min_aper_rollann=100, alpha=0.01, foldername=False, h5file=False, fwhm=False, thr_cc=0.85, 
-                 save_gif=False, eval_mode='pca', completeness=0.9, n_fc=20, estimate_contrast=False,
-                 max_npeaks=4, imlib='opencv', interpolation='lanczos4', svd_mode='lapack', filename='Unknown',
-                 targetname='Unknown', filter='Unknown', instrument='Unknown', obsdate='Unknown', verbose=False, nproc=8):
+                 batch_size=120, max_epochs=20, patience=3, mindelta=0.001, lrate=0.003, 
+                 maxvar=0.95, nfr_seq=12, da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, 
+                 niter=200, minsep=2, add_snr=True, min_aper_rollann=100, alpha=0.01, 
+                 foldername=False, h5file=False, fwhm=False, thr_cc=0.85, save_gif=False, 
+                 eval_mode='pca', completeness=0.9, n_fc=20, estimate_contrast=False, max_npeaks=4, 
+                 imlib='opencv', interpolation='lanczos4', svd_mode='lapack', filename='Unknown',
+                 targetname='Unknown', filter='Unknown', instrument='Unknown', obsdate='Unknown', 
+                 verbose=False, nproc=8):
     
 
         # Checking ADI cube
@@ -194,9 +197,9 @@ class nasodinn:
                 raise ValueError("Invalid pc_range: All its values are not integers")
             else:
                 if not pc_range[0] < pc_range[1]:
-                    raise ValueError("Invalid pc_range: The first value is not smaller than the second")
+                    raise ValueError("Invalid pc_range: The first value is not smaller")
                 elif not pc_range[2] < pc_range[1]:
-                    raise ValueError("Invalid pc_range: The third value is not smaller than the second")
+                    raise ValueError("Invalid pc_range: The third value is not smaller")
                 else:
                     self.pc_range = pc_range
         else:
@@ -217,7 +220,7 @@ class nasodinn:
             raise ValueError("Invalid snr_range: It is not a list of two non-negative integers")
         else:
             if not snr_range[0] < snr_range[1]:
-                raise ValueError("Invalid snr_range: The first element is not smaller than the second element")
+                raise ValueError("Invalid snr_range: The first element is not smaller")
             else:    
                 self.snr_range = snr_range
 
@@ -239,7 +242,7 @@ class nasodinn:
         if not isinstance(max_epochs, int) or max_epochs <= 0:
             raise ValueError("Invalid max_epochs: It is not a positive integer")
         elif max_epochs < 5:
-            raise ValueError("Warning: You are considering a low number of epochs to train the model.")
+            raise ValueError("Warning: You are considering a low number of epochs.")
         else:
             self.max_epochs = max_epochs
 
@@ -328,14 +331,17 @@ class nasodinn:
 
     def estimate_noise_regimes(self):
         if self.foldername is False:
-            self.estimate = estimate_regimes(self.cube, self.pa, self.psfn, self.pc_range, self.maxvar, self.nfr_seq, 
-                                            self.min_aper_rollann, self.alpha, self.niter, self.gif, 
-                                            self.foldername, self.fwhm, self.minsep, self.verbose, self.nproc)
+            self.estimate = estimate_regimes(self.cube, self.pa, self.psfn, self.pc_range, 
+                                             self.maxvar, self.nfr_seq, self.min_aper_rollann, 
+                                             self.alpha, self.niter, self.gif, self.foldername, 
+                                             self.fwhm, self.minsep, self.verbose, self.nproc)
             
         else:
-            self.estimate = estimate_regimes(self.cube, self.pa, self.psfn, self.pc_range, self.maxvar, self.nfr_seq, 
-                                            self.min_aper_rollann, self.alpha, self.niter, self.gif, 
-                                            self.foldername+'/Regimes', self.fwhm, self.minsep, self.verbose, self.nproc)
+            self.estimate = estimate_regimes(self.cube, self.pa, self.psfn, self.pc_range, 
+                                             self.maxvar, self.nfr_seq, self.min_aper_rollann, 
+                                             self.alpha, self.niter, self.gif, 
+                                             self.foldername+'/Regimes', self.fwhm, self.minsep, 
+                                             self.verbose, self.nproc)
             
         self.estimate.run()
         
@@ -345,17 +351,16 @@ class nasodinn:
     def generate_training(self, debug=False):
         if not hasattr(self, 'regime'):
             raise AttributeError(
-        'nasodinn works on noise regimes, and it currently lacks the corresponding attribute "regime". '
-        'You can manually set this attribute or first run the "estimate_noise_regimes" routine to estimate them.'
+        'nasodinn works on noise regimes, and it currently lacks the attribute "regime". '
+        'You can manually set this attribute or first run the "estimate_noise_regimes" routine.'
          )
         else:
-            self.generate = generate(self.cube, self.pa, self.psfn, self.pxscale, 
-                                    self.regime, self.patch_size, self.pc_range, self.maxvar, self.nfr_seq, 
-                                    self.snr_range, self.pceval, self.nseq_ann, 
-                                    self.ninj, self.da_rot_rate, self.da_avg_rate, 
-                                    self.da_shf_rate, self.fwhm, self.foldername, self.h5file, 
-                                    self.eval_mode, self.minsep, debug, self.verbose,
-                                    self.nproc)
+            self.generate = generate(self.cube, self.pa, self.psfn, self.pxscale, self.regime, 
+                                     self.patch_size, self.pc_range, self.maxvar, self.nfr_seq, 
+                                     self.snr_range, self.pceval, self.nseq_ann, self.ninj, 
+                                     self.da_rot_rate, self.da_avg_rate, self.da_shf_rate, 
+                                     self.fwhm, self.foldername, self.h5file, self.eval_mode, 
+                                     self.minsep, debug, self.verbose, self.nproc)
         
         self.generate.run()
         
@@ -365,34 +370,50 @@ class nasodinn:
     
 
     def train_model(self):
-        if self.h5file:
-            self.train = train(self.pc_range, self.patch_size, self.train_size, 
-                               self.max_epochs, self.batch_size, self.patience, 
-                               self.mindelta, self.lrate, self.h5file, self.foldername+'/Models', 
-                               self.regime)
+        if self.foldername is False:
+            self.train = train(self.pc_range, self.patch_size, self.train_size, self.max_epochs, 
+                               self.batch_size, self.patience, self.mindelta, self.lrate, 
+                               self.add_snr, self.h5file, self.foldername, self.regime,  
+                               self.generate.mlar_cp, self.generate.mlar_cm, self.generate.snr_cp, 
+                               self.generate.snr_cm, self.verbose)
+            
+
         else:
-            self.train = train(self.pc_range, self.patch_size, self.train_size, 
-                               self.max_epochs, self.batch_size, self.patience, 
-                               self.mindelta, self.lrate, self.add_snr, self.h5file, self.foldername+'/Models', 
-                               self.regime, self.generate.mlar_cp, self.generate.mlar_cm,
-                               self.generate.snr_cp, self.generate.snr_cm)
+            if self.h5file:
+                self.train = train(self.pc_range, self.patch_size, self.train_size, 
+                                self.max_epochs, self.batch_size, self.patience, 
+                                self.mindelta, self.lrate, self.h5file, self.foldername+'/Models', 
+                                self.regime, self.verbose)
+            else:
+                self.train = train(self.pc_range, self.patch_size, self.train_size, self.max_epochs, 
+                                   self.batch_size, self.patience, self.mindelta, self.lrate, 
+                                   self.add_snr, self.h5file, self.foldername+'/Models', 
+                                   self.regime, self.generate.mlar_cp, self.generate.mlar_cm,
+                                   self.generate.snr_cp, self.generate.snr_cm, self.verbose)
         self.train.run()
         self.model = self.train.model
     
 
     def predict_detmap(self):
-        self.predict = predict(self.cube, self.pa, self.psfn, self.pxscale, 
-                               self.regime, self.patch_size, self.pc_range, 
-                               self.model, self.foldername, self.maxvar, self.nfr_seq, self.add_snr, self.fwhm, self.nproc)
+        self.predict = predict(self.cube, self.pa, self.psfn, self.pxscale, self.regime, 
+                               self.patch_size, self.pc_range, self.model, self.foldername, 
+                               self.maxvar, self.nfr_seq, self.add_snr, self.fwhm, self.nproc, 
+                               self.verbose)
         self.predict.run()
         self.detmap = self.predict.detmap
 
+        self.detmap_threhoded =threshold(self.cube, self.pa, self.psfn, self.pxscale, self.regime, 
+                                         self.patch_size, self.pc_range, self.model, 
+                                         self.foldername, self.maxvar, self.nfr_seq, self.add_snr, 
+                                         self.fwhm, self.nproc, self.verbose)
+
 
     def compute_contrast_curve(self):
-        self.contrast = contrast_curve(self.cube, (-1)*self.pa, self.psf, self.psfn, self.model, self.ini_flux , 
-                                       self.regime, self.fwhm, self.pxscale, self.detmap, self.patch_size, self.maxvar, 
-                                       self.nfr_seq, self.pc_range, self.completeness, self.n_fc, self.thr_cc, self.foldername, 
-                                       self.nproc)
+        self.contrast = contrast_curve(self.cube, (-1)*self.pa, self.psf, self.psfn, self.model, 
+                                       self.ini_flux , self.regime, self.fwhm, self.pxscale, 
+                                       self.detmap, self.patch_size, self.maxvar, self.nfr_seq, 
+                                       self.pc_range, self.completeness, self.n_fc, self.thr_cc, 
+                                       self.foldername, self.nproc)
         self.contrast.run()
     
 
@@ -469,8 +490,10 @@ class nasodinn:
         self.detmap = sum(self.separated_maps)
         
         # Mask IWA 
-        self.detmap_masked = vip.var.mask_circle(self.detmap, radius=self.detmap.shape[0]/2, fillwith=np.nan, mode='out')
-        self.detmap_masked = vip.var.mask_circle(self.detmap_masked, radius=self.minsep*self.fwhm, fillwith=np.nan, mode='in')
+        self.detmap_masked = vip.var.mask_circle(self.detmap, radius=self.detmap.shape[0]/2, 
+                                                 fillwith=np.nan, mode='out')
+        self.detmap_masked = vip.var.mask_circle(self.detmap_masked, radius=self.minsep*self.fwhm, 
+                                                 fillwith=np.nan, mode='in')
 
         # Save final detection map
         if self.foldername:
@@ -483,17 +506,18 @@ class nasodinn:
                         label='NA-SODINN\ndetection map', label_pad=10, 
                         label_size=10, dpi=300, 
                         save=self.foldername+'/Detection_map/detmap.png')
-            plot_frames(self.detmap, grid=True, show_center=True, dpi=300, vmin=0, vmax=1, cmap='ds9cool',
-                        save=self.foldername+'/Detection_map/detmap_grid.png')
+            plot_frames(self.detmap, grid=True, show_center=True, dpi=300, vmin=0, vmax=1, 
+                        cmap='ds9cool', save=self.foldername+'/Detection_map/detmap_grid.png')
             
             binmap1, l1, xy1 = binary_maps(self.detmap_masked, 0.5)
             binmap2, l2, xy2 = binary_maps(self.detmap_masked, 0.7)
             binmap3, l3, xy3 = binary_maps(self.detmap_masked, 0.9)
             binmap4, l4, xy4 = binary_maps(self.detmap_masked, 0.99)
 
-            plot_frames((binmap1, binmap2, binmap3, binmap4), colorbar=False, cmap='ds9cool', show_center=True, 
-                        ang_scale=True, label=(l1,l2,l3,l4), au_legend=True, pxscale=self.pxscale, label_size=13, 
-                        horsp=0.01, save=self.foldername+'/Detection_map/binary_maps.png')
+            plot_frames((binmap1, binmap2, binmap3, binmap4), colorbar=False, cmap='ds9cool', 
+                        show_center=True, ang_scale=True, label=(l1,l2,l3,l4), au_legend=True, 
+                        pxscale=self.pxscale, label_size=13, horsp=0.01, 
+                        save=self.foldername+'/Detection_map/binary_maps.png')
 
         if self.estimate_contrast:  
 

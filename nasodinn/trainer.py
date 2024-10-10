@@ -24,9 +24,9 @@ class train:
 
         Description
         -----------
-        This class is designed to train the NA-SODINN neural network with TensorFlow Keras using the training 
-        dataset generated in the 'generate' class. It splits the dataset into training and validation sets and 
-        reshapes it to be the input of the model architecture.
+        This class is designed to train the NA-SODINN neural network with TensorFlow Keras using the 
+        training dataset generated in the 'generate' class. It splits the dataset into training and 
+        validation sets and reshapes it to be the input of the model architecture.
 
         Parameters
         ----------
@@ -39,30 +39,31 @@ class train:
         snr_cm : numpy array
             C- S/N curves. The order must be the same as 'mlar_cm'.
         train_size : float
-            Rate of generated samples assigned to the training set. The rest will be for the validation set. 
-            Default is 0.7.
+            Rate of generated samples assigned to the training set. The rest will be for the 
+            validation set. Default is 0.7.
         max_epochs : integer
             Maximum number of epochs for the training. Default is 15.
         batch_size : integer
             Batch size for training. Default is 120.
         mindelta : float
-            Threshold for a significant improvement in the validation accuracy to avoid early stopping. 
-            Default is 0.001.
+            Threshold for a significant improvement in the validation accuracy to avoid early 
+            stopping. Default is 0.001.
         patience : integer
-            Number of epochs with no improvement in the validation accuracy beyond 'mindelta' before triggering early 
-            stopping. Default is 3.
+            Number of epochs with no improvement in the validation accuracy beyond 'mindelta' before 
+            triggering early stopping. Default is 3.
         lrate : float
-            Step size at which the optimizer adjusts model weights during each epoch to minimize the loss function. 
-            Default is 0.003.
+            Step size at which the optimizer adjusts model weights during each epoch to minimize the 
+            loss function. Default is 0.003.
         save : string
             Path to save outputs.
     """
 
         
 
-    def __init__(self,  pc_range, patch_size_px, train_size=0.7, max_epochs=15, batch_size=120, patience=5,
-                 mindelta=0.001, lrate=0.003, add_snr=True, h5file=False, savemodel=False, regime=False, mlar_cp=None, 
-                 mlar_cm=None, snr_cp=None, snr_cm=None):
+    def __init__(self,  pc_range, patch_size_px, train_size=0.7, max_epochs=15, batch_size=120, 
+                 patience=5, mindelta=0.001, lrate=0.003, add_snr=True, h5file=False, 
+                 savemodel=False, regime=False, mlar_cp=None, mlar_cm=None, snr_cp=None, 
+                 snr_cm=None, verbose=False):
         
         self.pc_range   = pc_range
         self.patch_size = patch_size_px
@@ -79,6 +80,7 @@ class train:
         self.mlar_shape = (self.npcs, self.patch_size, self.patch_size, 1)
         self.snr_shape  = (self.npcs)
         self.add_snr    = add_snr
+        self.verbose    = verbose
     
 
         if not self.h5file:
@@ -197,7 +199,8 @@ class train:
 
         h5_create_dataset(self.savemodel+'/data.h5', where=self.regname+'/', name='x_train_mlar', 
                                shape=(0, len(self.pclist), self.patch_size, self.patch_size,1), 
-                               maxshape=(None, len(self.pclist), self.patch_size, self.patch_size, 1))
+                               maxshape=(None, len(self.pclist), self.patch_size, 
+                                         self.patch_size, 1))
         h5_create_dataset(self.savemodel+'/data.h5', where=self.regname+'/', name='x_train_snr', 
                                shape=(0, len(self.pclist)), 
                                maxshape=(None, len(self.pclist)))
@@ -206,7 +209,8 @@ class train:
                                maxshape=(None,))
         h5_create_dataset(self.savemodel+'/data.h5', where=self.regname+'/', name='x_valid_mlar', 
                                shape=(0, len(self.pclist), self.patch_size, self.patch_size,1), 
-                               maxshape=(None, len(self.pclist), self.patch_size, self.patch_size, 1))
+                               maxshape=(None, len(self.pclist), self.patch_size, 
+                                         self.patch_size, 1))
         h5_create_dataset(self.savemodel+'/data.h5', where=self.regname+'/', name='x_valid_snr', 
                                shape=(0, len(self.pclist)), 
                                maxshape=(None, len(self.pclist)))
@@ -232,9 +236,12 @@ class train:
                 if label==1: ones+=1
                 if label==0: zeros+=1
 
-                h5_fill_dataset(self.savemodel+'/data.h5', self.regname+'/', 'x_train_mlar', mlar, mode='mlar', reshape=True)
-                h5_fill_dataset(self.savemodel+'/data.h5', self.regname+'/', 'x_train_snr', snr, mode='snr')
-                h5_fill_dataset(self.savemodel+'/data.h5', self.regname+'/', 'y_train', label, mode='label')
+                h5_fill_dataset(self.savemodel+'/data.h5', self.regname+'/', 'x_train_mlar', mlar, 
+                                mode='mlar', reshape=True)
+                h5_fill_dataset(self.savemodel+'/data.h5', self.regname+'/', 'x_train_snr', snr, 
+                                mode='snr')
+                h5_fill_dataset(self.savemodel+'/data.h5', self.regname+'/', 'y_train', label, 
+                                mode='label')
             msg = 'Training samples   = {} ({} C+, {} C-)'.format(len(ind_train), ones, zeros)
             print(msg)
         
@@ -249,9 +256,12 @@ class train:
                 if label==1: ones+=1
                 if label==0: zeros+=1
 
-                h5_fill_dataset(self.savemodel+'/data.h5', self.regname+'/', 'x_valid_mlar', mlar, mode='mlar', reshape=True)
-                h5_fill_dataset(self.savemodel+'/data.h5', self.regname+'/', 'x_valid_snr', snr, mode='snr')
-                h5_fill_dataset(self.savemodel+'/data.h5', self.regname+'/', 'y_valid', label, mode='label')
+                h5_fill_dataset(self.savemodel+'/data.h5', self.regname+'/', 'x_valid_mlar', mlar, 
+                                mode='mlar', reshape=True)
+                h5_fill_dataset(self.savemodel+'/data.h5', self.regname+'/', 'x_valid_snr', snr, 
+                                mode='snr')
+                h5_fill_dataset(self.savemodel+'/data.h5', self.regname+'/', 'y_valid', label, 
+                                mode='label')
             msg = 'Validation samples = {} ({} C+, {} C-)'.format(len(ind_valid), ones, zeros)
             print(msg)
 
@@ -279,12 +289,13 @@ class train:
 
         self.regname = 'reg_'+str(self.regime[0])+'_'+str(self.regime[-1])
 
-        print(19*'--')
-        msg = '\033[1mTrainer\033[0m running ({}-{} \u03BB/D regime)'.format(self.regime[0], 
-                                                                                self.regime[-1])
-        print(msg)
-        print('Starting time: '+str(datenow)+' ('+str(timenow)+')')
-        print(19*'--')
+        if self.verbose:
+            print(19*'--')
+            msg = '\033[1mTrainer\033[0m running ({}-{} \u03BB/D regime)'.format(self.regime[0], 
+                                                                                    self.regime[-1])
+            print(msg)
+            print('Starting time: '+str(datenow)+' ('+str(timenow)+')')
+            print(19*'--')
    
         if self.h5file:
             self.prepare_data_h5()
@@ -310,7 +321,8 @@ class train:
         mc = ModelCheckpoint('prueba.h5', monitor='val_accuracy', mode='max', 
                             save_best_only=True)
 
-        print('\nStarting training...')
+    
+            
         if self.h5file:
             with h5py.File(self.savemodel+'/data.h5', "a") as f:
                 self.hist = self.model.fit(x={'mlar_input': np.array(f[self.regname+'/x_train_mlar']), 
@@ -326,10 +338,16 @@ class train:
                                         callbacks=[early_stopping,mc], 
                                         shuffle=True)
         else:
-            print('Training samples   = ', len(self.x_train))
-            print('Validation samples = ', len(self.x_valid))
+            if self.verbose:
+                print('\nStarting training...')
+                if self.add_snr:
+                    print('Training samples   = ', len(self.x_train[0]))
+                    print('Validation samples = ', len(self.x_valid[0]))
+                else:
+                    print('Training samples   = ', len(self.x_train))
+                    print('Validation samples = ', len(self.x_valid))
             self.hist = self.model.fit(self.x_train, self.y_train, batch_size=self.batch_size, 
-                            epochs=self.max_epochs,initial_epoch=0, verbose=True, 
+                            epochs=self.max_epochs,initial_epoch=0, verbose=self.verbose, 
                             validation_data=(self.x_valid, self.y_valid),
                             callbacks=[early_stopping,mc], shuffle=True)
             
@@ -338,4 +356,5 @@ class train:
         
         end = time.time()
         proc_time = np.round(int(end-start)/60, 2)
-        print('Execution time: '+str(proc_time)+' min.\n')
+        if self.verbose:
+            print('Execution time: '+str(proc_time)+' min.\n')

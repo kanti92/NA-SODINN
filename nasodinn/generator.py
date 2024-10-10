@@ -35,20 +35,23 @@ class generate():
         -----------
         This class is designed to generate the two class samples C+ and C- in NA-SODINN.
         
-        The C+ class is composed of image sequences that contains the planetary signal. A C+ image sequence is the result of: 
+        The C+ class is composed of image sequences that contains the planetary signal. A C+ image 
+        sequence is the result of: 
         (1) injecting the normalized and cropped PSF in a pixel with coordinates (x,y), 
-        (2) applying ADI-PCA post-processing using a range of principal components (PCs) to the cube, which creates a residual 
-        cube of PCA post-processed frames (each one with different variance), 
+        (2) applying ADI-PCA post-processing using a range of principal components (PCs) to the 
+        cube, which creates a residual cube of PCA post-processed frames (each one with different 
+        variance), 
         (3) cropping a square patch around (x,y) in each frame of this residual cube.
 
         Instead, the C- class are image sequences that only contains residual noise. 
-        A C- image sequence is generated as a C+ sequence, but this time without injecting any PSF signature to (x,y).
+        A C- image sequence is generated as a C+ sequence, but this time without injecting any PSF 
+        signature to (x,y).
 
-        For each image sequence, independently of the class, this code also generates the corresponding S/N curve, which is 
-        also used for the training.
+        For each image sequence, independently of the class, this code also generates the 
+        corresponding S/N curve, which is also used for the training.
 
-        The main objective of this class is to generate a highly representative training set for NA-SODINN in 
-        the range of selected hyperparameter.
+        The main objective of this class is to generate a highly representative training set for 
+        NA-SODINN in the range of selected hyperparameter.
 
         Parameters
         ----------
@@ -61,26 +64,33 @@ class generate():
         pxscale : float
             Pixel scale (in arcseconds) of the instrument.
         pc_range : list
-            List of three integers defining the PCA space. The first integer is the first principal component (PC), 
-            the second integer the last PC, and the thrird integer the spacing between PCs.
+            List of three integers defining the PCA space. The first integer is the first principal 
+            component (PC), the second integer the last PC, and the thrird integer the spacing 
+            between PCs.
         regime : list
-            List of integers defining the angular separations (in lambda/D units) for flux estimation.
+            List of integers defining the angular separations (in lambda/D units) for flux 
+            estimation.
         snr_range : list
             List of two integers defining the S/N range. Default is S/N=[1,3].
         pceval : integer
-            Principal component used in ADI-PCA post-processing to compute S/N values. Default is pceval=1.
+            Principal component used in ADI-PCA post-processing to compute S/N values. 
+            Default is pceval=1.
         ninj : integer
-            Number of companions to be injected per annulus for flux range estimation. Default is ninj=400.
+            Number of companions to be injected per annulus for flux range estimation. 
+            Default is ninj=400.
         patch_size : float
             Size of the square patch to crop in lambda/D units.
         nseq_ann : integer
             Number of training samples per individual annulus.
         da_rot_rate : float
-            Rate of augmented samples by rotation. It should be between 0 and 1. Default is da_rot_rate=0.3.
+            Rate of augmented samples by rotation. It should be between 0 and 1. 
+            Default is da_rot_rate=0.3.
         da_avg_rate : float
-            Rate of augmented samples by averages. It should be between 0 and 1. Default is da_rot_rate=0.5.
+            Rate of augmented samples by averages. It should be between 0 and 1. 
+            Default is da_rot_rate=0.5.
         da_shf_rate : float
-            Rate of augmented samples by shifts. It should be between 0 and 1. Default is da_rot_rate=0.2.
+            Rate of augmented samples by shifts. It should be between 0 and 1. 
+            Default is da_rot_rate=0.2.
         nproc : integer
             Number of CPU cores for multiprocessing. Default is nproc=1.
         save : string
@@ -88,9 +98,10 @@ class generate():
         """
 
 
-    def __init__(self, cube, pa, psf, pxscale, regime, patch_size=2, pc_range=False, variance=0.95, nframes=12, snr_range=[1,3], 
-                 pceval=1, nseq_ann=100, ninj=400, da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, fwhm=False,
-                 save=False, h5file=False, eval_mode='pca', minsep=4, debug=False, verbose=True, nproc=8):
+    def __init__(self, cube, pa, psf, pxscale, regime, patch_size=2, pc_range=False, variance=0.95, 
+                 nframes=12, snr_range=[1,3], pceval=1, nseq_ann=100, ninj=400, da_rot_rate = 0.3, 
+                 da_avg_rate = 0.5, da_shf_rate = 0.2, fwhm=False, save=False, h5file=False, 
+                 eval_mode='pca', minsep=4, debug=False, verbose=True, nproc=8):
 
 
         self.cube        = cube
@@ -164,13 +175,13 @@ class generate():
             if self.save:
                 self.frange = estimate_fluxes(self.cube, self.pa, self.psf, self.pxscale, 
                                             snr_range, self.regime, self.fwhm, self.pceval, 
-                                            self.ninj,self.save+'/Injection_fluxes', debug, self.eval_mode, 
-                                            self.verbose, self.nproc).run(sep)
+                                            self.ninj,self.save+'/Injection_fluxes', debug, 
+                                            self.eval_mode, self.verbose, self.nproc).run(sep)
             else:
                 self.frange = estimate_fluxes(self.cube, self.pa, self.psf, self.pxscale, 
                                             snr_range, self.regime, self.fwhm, self.pceval, 
-                                            self.ninj,self.save, debug, self.eval_mode, self.verbose,
-                                            self.nproc).run(sep)
+                                            self.ninj,self.save, debug, self.eval_mode, 
+                                            self.verbose, self.nproc).run(sep)
 
         # Used for contrast module   
         self.ini_flux = self.frange[0]
@@ -217,8 +228,10 @@ class generate():
 
             for i in range(int(np.round(nseq_ann*rate_averages))):
                 ind_s1, ind_s2 = np.random.choice(len(mlar_ann_cplus),2)
-                mlar_ann_cplus.append(np.mean((mlar_ann_cplus[ind_s1], mlar_ann_cplus[ind_s2]), axis=0))
-                snr_ann_cplus.append(np.mean((snr_ann_cplus[ind_s1], snr_ann_cplus[ind_s2]), axis=0))
+                mlar_ann_cplus.append(np.mean((mlar_ann_cplus[ind_s1], mlar_ann_cplus[ind_s2]), 
+                                              axis=0))
+                snr_ann_cplus.append(np.mean((snr_ann_cplus[ind_s1], snr_ann_cplus[ind_s2]), 
+                                             axis=0))
 
             for i in range(int(np.round(nseq_ann*rate_rotations))):
                 ind = np.random.choice(len(mlar_ann_cplus), 1)[0]
@@ -243,8 +256,8 @@ class generate():
 
         '''
             Function that is used to generate C- sequences (noise) given an annulus and PC range. 
-            Then, the same data augmentation techniques of SODINN paper are used to produce the final 
-            data set we will use.
+            Then, the same data augmentation techniques of SODINN paper are used to produce 
+            the final data set we will use.
         '''
     
         # Compute all pixels in the annulus
@@ -272,25 +285,17 @@ class generate():
 
 
         # New method 
-        mlar_s1 = pool_map(1, mproc_crop, res_cube, self.patch_size, iterable(x[subset_1_ind]), iterable(y[subset_1_ind]))
+        mlar_s1 = pool_map(1, mproc_crop, res_cube, self.patch_size, iterable(x[subset_1_ind]), 
+                           iterable(y[subset_1_ind]))
         pcs=[]
         snr_s1 =[]
         for pc in range(len(self.pclist)):
-            res = pool_map(1, mproc_snr, res_cube, self.fwhm, pc, iterable(x[subset_1_ind]), iterable(y[subset_1_ind]))
+            res = pool_map(1, mproc_snr, res_cube, self.fwhm, pc, iterable(x[subset_1_ind]), 
+                           iterable(y[subset_1_ind]))
             pcs.append(res)
         for i in range(len(pcs[0])):
             Bi = [sublist[i] for sublist in pcs]
             snr_s1.append(Bi)
-
-
-
-        '''
-        # Multiprocessing: For each pixel, crop a square patch 
-        res_subset_1 = pool_map(5, mproc_crop_rescube, res_cube, self.fwhm, self.pclist, 
-                                self.patch_size, iterable(x[subset_1_ind]), iterable(y[subset_1_ind]))
-        mlar_s1 = [row[0] for row in res_subset_1]
-        snr_s1  = [row[1] for row in res_subset_1]
-        '''
 
 
         # SUBGROUP-2 ============================================================================
@@ -309,19 +314,19 @@ class generate():
 
 
         # New method 
-        mlar_s2 = pool_map(1, mproc_crop, res_cube, self.patch_size, iterable(x[subset_2_ind]), iterable(y[subset_2_ind]))
+        mlar_s2 = pool_map(1, mproc_crop, res_cube, self.patch_size, iterable(x[subset_2_ind]), 
+                           iterable(y[subset_2_ind]))
         pcs=[]
         snr_s2 =[]
         for pc in range(len(self.pclist)):
-            res = pool_map(1, mproc_snr, res_cube, self.fwhm, pc, iterable(x[subset_2_ind]), iterable(y[subset_2_ind]))
+            res = pool_map(1, mproc_snr, res_cube, self.fwhm, pc, iterable(x[subset_2_ind]), 
+                           iterable(y[subset_2_ind]))
             pcs.append(res)
         for i in range(len(pcs[0])):
             Bi = [sublist[i] for sublist in pcs]
             snr_s2.append(Bi)
 
 
-
-        #print('start augmentation')
         # DATA AUGMENTATION =====================================================================
         # Compute averages of sequences
         mlar_ann_cminus, snr_ann_cminus = [],[]
@@ -428,7 +433,8 @@ class generate():
             print(19*'--')
             print('List of PCs = ', self.pclist)
 
-        svd = vip.psfsub.SVDecomposer(self.cube, 'annular', self.first_sep_px, self.first_sep_px+self.fwhm, verbose=False)
+        svd = vip.psfsub.SVDecomposer(self.cube, 'annular', self.first_sep_px, 
+                                      self.first_sep_px+self.fwhm, verbose=False)
         variance_firstann = svd.get_cevr(plot=False).cevr[0]
 
         self.contrast_fluxes=[]
@@ -438,7 +444,8 @@ class generate():
             srange = np.copy(self.snr_range)
 
             # Compute the variance of the annulus
-            svd = vip.psfsub.SVDecomposer(self.cube, 'annular', sep*self.fwhm-self.fwhm/2, sep*self.fwhm+self.fwhm/2, verbose=False)
+            svd = vip.psfsub.SVDecomposer(self.cube, 'annular', sep*self.fwhm-self.fwhm/2, 
+                                          sep*self.fwhm+self.fwhm/2, verbose=False)
             variance_ann = svd.get_cevr(plot=False).cevr[0]
 
             # Compute the variance factor
@@ -475,13 +482,14 @@ class generate():
             else:
                 newrange = srange
 
-            res_cp = self.cplus_ann(sep*self.fwhm, snr_range = newrange, augmentation=True, debug=self.debug)
+            res_cp = self.cplus_ann(sep*self.fwhm, snr_range = newrange, augmentation=True, 
+                                    debug=self.debug)
             end = time.time()
             proc_time = np.round(int(end-t_cplus)/60, 2)
             if self.verbose:
                 msg = '\t C+: MLAR={} S/N={} Fluxes={}  S/N range={} t={} min.'.format(res_cp[0].shape, 
-                                                                np.array(res_cp[1]).shape, self.frange, newrange,
-                                                                proc_time)
+                                                                np.array(res_cp[1]).shape, 
+                                                                self.frange, newrange, proc_time)
                 print(msg)
 
             self.contrast_fluxes.append(self.ini_flux)
@@ -497,21 +505,33 @@ class generate():
 
                 # Fill the H5 file with the training samples
                 for i in ind_train:
-                    h5_fill_dataset(h5path, self.regname+'/', 'mlar_train', res_cp[0][i], mode='mlar')
-                    h5_fill_dataset(h5path, self.regname+'/', 'mlar_train', res_cm[0][i], mode='mlar')
-                    h5_fill_dataset(h5path, self.regname+'/', 'snr_train', np.array(res_cp[1][i]), mode='snr')
-                    h5_fill_dataset(h5path, self.regname+'/', 'snr_train', np.array(res_cm[1][i]), mode='snr')
-                    h5_fill_dataset(h5path, self.regname+'/', 'labels_train', res_cp[2][i], mode='label')
-                    h5_fill_dataset(h5path, self.regname+'/', 'labels_train', res_cm[2][i], mode='label')
+                    h5_fill_dataset(h5path, self.regname+'/', 'mlar_train', res_cp[0][i], 
+                                    mode='mlar')
+                    h5_fill_dataset(h5path, self.regname+'/', 'mlar_train', res_cm[0][i], 
+                                    mode='mlar')
+                    h5_fill_dataset(h5path, self.regname+'/', 'snr_train', np.array(res_cp[1][i]), 
+                                    mode='snr')
+                    h5_fill_dataset(h5path, self.regname+'/', 'snr_train', np.array(res_cm[1][i]), 
+                                    mode='snr')
+                    h5_fill_dataset(h5path, self.regname+'/', 'labels_train', res_cp[2][i], 
+                                    mode='label')
+                    h5_fill_dataset(h5path, self.regname+'/', 'labels_train', res_cm[2][i], 
+                                    mode='label')
 
                 # Fill the H5 file with the validation samples
                 for j in ind_valid:
-                    h5_fill_dataset(h5path, self.regname+'/', 'mlar_valid', res_cp[0][j], mode='mlar')
-                    h5_fill_dataset(h5path, self.regname+'/', 'mlar_valid', res_cm[0][j], mode='mlar')
-                    h5_fill_dataset(h5path, self.regname+'/', 'snr_valid', np.array(res_cp[1][j]), mode='snr')
-                    h5_fill_dataset(h5path, self.regname+'/', 'snr_valid', np.array(res_cm[1][j]), mode='snr')
-                    h5_fill_dataset(h5path, self.regname+'/', 'labels_valid', res_cp[2][j], mode='label')
-                    h5_fill_dataset(h5path, self.regname+'/', 'labels_valid', res_cm[2][j], mode='label')
+                    h5_fill_dataset(h5path, self.regname+'/', 'mlar_valid', res_cp[0][j], 
+                                    mode='mlar')
+                    h5_fill_dataset(h5path, self.regname+'/', 'mlar_valid', res_cm[0][j], 
+                                    mode='mlar')
+                    h5_fill_dataset(h5path, self.regname+'/', 'snr_valid', np.array(res_cp[1][j]), 
+                                    mode='snr')
+                    h5_fill_dataset(h5path, self.regname+'/', 'snr_valid', np.array(res_cm[1][j]), 
+                                    mode='snr')
+                    h5_fill_dataset(h5path, self.regname+'/', 'labels_valid', res_cp[2][j], 
+                                    mode='label')
+                    h5_fill_dataset(h5path, self.regname+'/', 'labels_valid', res_cm[2][j], 
+                                    mode='label')
 
             else:          
                 self.mlar_cm.append(res_cm[0])
@@ -535,7 +555,6 @@ class generate():
             # Clean C+ class
             idx_to_keep=[]
             removed=0
-            print(len(self.mlar_cp))
             for i in range(len(self.mlar_cp)):
                 if np.max(self.snr_cp[i])>5 and self.snr_cp[i][0]>1:
                     idx_to_keep.append(i)

@@ -71,7 +71,7 @@ class threshold:
                                                       theta=az/self.n_fc*360, n_branches=1,
                                                       verbose=False, full_output=True)
         # Coordinates of injection
-        y_fc, x_fc = yx_fc[0]
+        self.y_fc, self.x_fc = yx_fc[0]
 
 
         # Map to fill
@@ -135,10 +135,9 @@ class threshold:
             self.detmap[y][x] = scores[i]
 
 
-    def x(self):
 
-        for map in self.detmaps:
-            
+
+        
 
 
 
@@ -159,11 +158,14 @@ class threshold:
         print(19*'--')
 
         self.detmaps=[]
-
         for sep in self.regime:
             for i in range(n):
                 self.compute_detmap()
                 self.detmaps.append(self.detmap)
+        for map in self.detmaps:
+            bmap=vip.metrics.compute_binary_map(map, [threshold], (self.x_fc, self.y_fc), 
+                                                self.fwhm, npix=1, overlap_threshold=0.7, 
+                                                max_blob_fact=2,plot=False, debug=False)
 
 
 

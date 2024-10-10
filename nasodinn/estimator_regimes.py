@@ -18,22 +18,25 @@ class estimate_regimes:
 
         Description
         -----------
-        This class facilitates the estimation of noise regimes in NA-SODINN along a PCA-ADI post-processed frame. 
-        It focuses on studying different statistics with angular separation. The statistical behavior changes when 
-        there is a transition between speckle-dominated and background-dominated noise regimes. To capture this change 
-        in the data, this class makes use of the two methodologies presented in Cantero et al. 2023:
+        This class facilitates the estimation of noise regimes in NA-SODINN along a PCA-ADI 
+        post-processed frame. It focuses on studying different statistics with angular separation. 
+        The statistical behavior changes when there is a transition between speckle-dominated and 
+        background-dominated noise regimes. To capture this change in the data, this class makes use 
+        of the two methodologies presented in Cantero et al. 2023:
 
         (1) Evolution analysis of statistical moments with angular separations:
-        Using a rolling annulus to pave the ADI-PCA post-processed frame, which avoids the problem of small sample statistics 
-        and preserves independence of samples, it computes the variance, skewness, and excess kurtosis along the different rolling 
-        annuli. The presence of speckles in the data induces high variance and excess kurtosis, as well as a non-normally distributed 
+        Using a rolling annulus to pave the ADI-PCA post-processed frame, which avoids the problem 
+        of small sample statistics and preserves independence of samples, it computes the variance, 
+        skewness, and excess kurtosis along the different rolling annuli. The presence of speckles 
+        in the data induces high variance and excess kurtosis, as well as a non-normally distributed 
         skewness behavior.
 
         (2) PCA p-values map:
-        Detecting noise regimes can also be seen as a normality problem, since the presence of speckles induces non-gaussianity. 
-        By combining different well-tested normality tests along with different arrangements of circular apertures in the rolling 
-        annulus pavement, it is possible to detect speckle-dominated regimes if the global p-value is lower than a certain 
-        significance threshold (alpha).
+        Detecting noise regimes can also be seen as a normality problem, since the presence of 
+        speckles induces non-gaussianity. By combining different well-tested normality tests along 
+        with different arrangements of circular apertures in the rolling annulus pavement, 
+        it is possible to detect speckle-dominated regimes if the global p-value is lower than a 
+        certain significance threshold (alpha).
 
         Parameters
         ----------
@@ -44,17 +47,22 @@ class estimate_regimes:
         psf : numpy 2D array
             Instrumental Point Spread Function (PSF) associated with the ADI sequence.
         pc_range : list
-            List of three integers defining the PCA space. The first integer is the first principal component (PC), 
-            the second integer the last PC, and the third integer the spacing between PCs.
+            List of three integers defining the PCA space. The first integer is the first principal 
+            component (PC), the second integer the last PC, and the third integer the spacing 
+            between PCs.
         min_aper_rollann : integer
-            Minimum number of independent pixels to be considered to produce the rolling annulus configurations along the FoV. Default is 100.
+            Minimum number of independent pixels to be considered to produce the rolling annulus 
+            configurations along the FoV. Default is 100.
         alpha : float
             Significance threshold to reject the null hypothesis (data is normally distributed).
         niter : integer
-            Number of different arrangements of circular apertures in each individual annulus with a rolling annulus. Default is 300.
+            Number of different arrangements of circular apertures in each individual annulus with 
+            a rolling annulus. Default is 300.
         gif : Boolean
-            If True [save parameter must be set], it will create a gif file showing the PCA-pmap evolution with the number of different 
-            arrangements of circular apertures in each individual annulus with a rolling annulus (niter parameter).
+            If True [save parameter must be set], it will create a gif file showing the PCA-pmap 
+            evolution with the number of different 
+            arrangements of circular apertures in each individual annulus with a rolling annulus 
+            (niter parameter).
         save : string
             Path to save outputs.
         nproc : integer
@@ -62,8 +70,9 @@ class estimate_regimes:
     """
 
 
-    def __init__(self, cube, pa, psf, pc_range,variance=0.95, nframes=12, min_aper_rollann=100, alpha=0.05, niter=150, 
-                 gif=False, save=False, fwhm=False, minsep=1, verbose=True, nproc=1):
+    def __init__(self, cube, pa, psf, pc_range,variance=0.95, nframes=12, min_aper_rollann=100, 
+                 alpha=0.05, niter=150, gif=False, save=False, fwhm=False, minsep=1, verbose=True, 
+                 nproc=1):
         
         self.cube = cube
         self.pa = pa
@@ -125,11 +134,11 @@ class estimate_regimes:
         self.resel_yy_ann[0] = py - cy
         for i in range(nresels-1):
             if sens == 'clock':
-                self.resel_xx_ann[i+1] = cosangle*self.resel_xx_ann[i] + sinangle*self.resel_yy_ann[i] 
-                self.resel_yy_ann[i+1] = cosangle*self.resel_yy_ann[i] - sinangle*self.resel_xx_ann[i] 
+                self.resel_xx_ann[i+1] = cosangle*self.resel_xx_ann[i]+sinangle*self.resel_yy_ann[i] 
+                self.resel_yy_ann[i+1] = cosangle*self.resel_yy_ann[i]-sinangle*self.resel_xx_ann[i] 
             elif sens == 'counterclock':
-                self.resel_xx_ann[i+1] = cosangle*self.resel_xx_ann[i] - sinangle*self.resel_yy_ann[i] 
-                self.resel_yy_ann[i+1] = cosangle*self.resel_yy_ann[i] + sinangle*self.resel_xx_ann[i]
+                self.resel_xx_ann[i+1] = cosangle*self.resel_xx_ann[i]-sinangle*self.resel_yy_ann[i] 
+                self.resel_yy_ann[i+1] = cosangle*self.resel_yy_ann[i]+sinangle*self.resel_xx_ann[i]
         
         self.resel_xx_ann += cx
         self.resel_yy_ann += cy
@@ -148,8 +157,8 @@ class estimate_regimes:
                 aper = plt.Circle((self.resel_xx_ann[i], self.resel_yy_ann[i]), radius=self.fwhm/2., 
                                   color='r',fill=False, alpha=0.8)
                 ax.add_patch(aper)
-                cent = plt.Circle((self.resel_xx_ann[i], self.resel_yy_ann[i]), radius=0.8, color='r', 
-                                  fill=True, alpha=0.5)
+                cent = plt.Circle((self.resel_xx_ann[i], self.resel_yy_ann[i]), radius=0.8, 
+                                  color='r', fill=True, alpha=0.5)
                 ax.add_patch(cent)
                 aper_source = plt.Circle((px, py), radius=0.7, color='b', 
                                          fill=True, alpha=0.5)
@@ -222,7 +231,8 @@ class estimate_regimes:
             self.rolling_annulus_values.append(resels_rollann)
             self.rolling_annulus_sizes.append(len(resels_rollann))
 
-        self.rolling_annulus_table = pd.DataFrame([self.rolling_annulus_labels, self.rolling_annulus_sizes], 
+        self.rolling_annulus_table = pd.DataFrame([self.rolling_annulus_labels, 
+                                                   self.rolling_annulus_sizes], 
                                                   index=['Annulus [lambda/D].','Apertures']).transpose()
        
         
@@ -280,12 +290,13 @@ class estimate_regimes:
         eku_rescube_avg  = np.mean(ekur_rescube, axis=0)
 
         plt.subplot(1, 3, 1)
-        plt.plot(pc1_var, color='g', label='PC = '+str(self.pclist[0]), linestyle='--', marker='^', alpha=0.5, linewidth=1.5)
-        plt.plot(pcend_var, color='g', label='PC = '+str(self.pclist[-1]), linestyle='--', marker='s', alpha=0.5, linewidth=1.5)
-        plt.plot(var_rescube_avg, color='k', label='mean', marker='o', markersize=9, markerfacecolor='g', markeredgewidth=3, linewidth=2)
-        plt.legend(fontsize=15)
-        #currentAxis = plt.gca()
-        #currentAxis.add_patch(Rectangle((0.03, 0), 3.8, 10000, facecolor="gray", label='IWA', zorder=200, alpha=0.2))
+        plt.plot(pc1_var, color='g', label='PC = '+str(self.pclist[0]), linestyle='--', marker='^', 
+                 alpha=0.5, linewidth=1.5)
+        plt.plot(pcend_var, color='g', label='PC = '+str(self.pclist[-1]), linestyle='--', 
+                 marker='s', alpha=0.5, linewidth=1.5)
+        plt.plot(var_rescube_avg, color='k', label='mean', marker='o', markersize=9, 
+                 markerfacecolor='g', markeredgewidth=3, linewidth=2)
+        plt.legend(fontsize=15)  
         plt.yscale('log')
         #plt.ylim(0,10000)
         #plt.yticks(ticks=[-1000,-100,-10,0,10])
@@ -295,28 +306,33 @@ class estimate_regimes:
         plt.legend(loc=1, fontsize=17)
 
         plt.subplot(1, 3, 2)
-        plt.plot(pc1_skew, color='r', label='PC = '+str(self.pclist[0]), linestyle='--', marker='^', alpha=0.5, linewidth=1.5)
-        plt.plot(pcend_skew, color='r', label='PC = '+str(self.pclist[-1]), linestyle='--', marker='s', alpha=0.5, linewidth=1.5)
-        plt.plot(skew_rescube_avg, color='k', label='mean', marker='o', markersize=9, markerfacecolor='r', markeredgewidth=3, linewidth=2)
-        #currentAxis = plt.gca()
-        #currentAxis.add_patch(Rectangle((0.02, -10), 3.8, 20, facecolor="gray", label='IWA', zorder=200, alpha=0.2))
+        plt.plot(pc1_skew, color='r', label='PC = '+str(self.pclist[0]), linestyle='--', 
+                 marker='^', alpha=0.5, linewidth=1.5)
+        plt.plot(pcend_skew, color='r', label='PC = '+str(self.pclist[-1]), linestyle='--',
+                 marker='s', alpha=0.5, linewidth=1.5)
+        plt.plot(skew_rescube_avg, color='k', label='mean', marker='o', markersize=9, 
+                 markerfacecolor='r', markeredgewidth=3, linewidth=2)
         plt.yscale('symlog')
         #plt.ylim(-10,10)
         plt.xlim(0, len(self.rolling_annulus_labels)-1)
         plt.yticks(ticks=[-10,-1,0,1, 10])
         plt.xlabel('Rolling annulus ($\lambda/D$)', fontsize=22)
         plt.ylabel('Skewness', fontsize=22)
-        plt.hlines(y=0.5, xmin=0, xmax=len(self.rolling_annulus_labels), color='k', linestyle=':', label='Bulmer (1979)')
+        plt.hlines(y=0.5, xmin=0, xmax=len(self.rolling_annulus_labels), color='k', linestyle=':', 
+                   label='Bulmer (1979)')
         plt.hlines(y=-0.5, xmin=0, xmax=len(self.rolling_annulus_labels), color='k', linestyle=':')
         plt.legend(loc=1, fontsize=17)
 
         plt.subplot(1, 3, 3)
-        plt.hlines(y=0, xmin=0, xmax=len(self.rolling_annulus_labels), color='k', linestyle=':', label='Mesokurtic')
-        plt.plot(pc1_eku, color='b', label='PC = '+str(self.pclist[0]), linestyle='--', marker='^', alpha=0.5, linewidth=1.5)
-        plt.plot(pcend_eku, color='b', label='PC ='+str(self.pclist[-1]), linestyle='--', marker='s', alpha=0.5, linewidth=1.5)
-        plt.plot(eku_rescube_avg, color='k', label='mean', marker='o', markersize=9, markerfacecolor='blue', markeredgewidth=3, linewidth=2)
-        #currentAxis = plt.gca()
-        #currentAxis.add_patch(Rectangle((0.02, -1), 3.82, 100, facecolor="gray", label='IWA', zorder=200, alpha=0.2))
+        plt.hlines(y=0, xmin=0, xmax=len(self.rolling_annulus_labels), color='k', linestyle=':', 
+                   label='Mesokurtic')
+        plt.plot(pc1_eku, color='b', label='PC = '+str(self.pclist[0]), linestyle='--', marker='^', 
+                 alpha=0.5, linewidth=1.5)
+        plt.plot(pcend_eku, color='b', label='PC ='+str(self.pclist[-1]), linestyle='--', marker='s', 
+                 alpha=0.5, linewidth=1.5)
+        plt.plot(eku_rescube_avg, color='k', label='mean', marker='o', markersize=9, 
+                 markerfacecolor='blue', markeredgewidth=3, linewidth=2)
+
         plt.yscale('symlog')
         plt.ylim(-1,100)
         plt.xlim(0, len(self.rolling_annulus_labels)-1)
@@ -346,10 +362,13 @@ class estimate_regimes:
                 inn=int(roll)
                 out=int(roll)
 
-            test = vip.psfsub.svd.SVDecomposer(self.cube, mode='annular', inrad=(inn*self.fwhm)-(self.fwhm/2), 
-                                               outrad=(out*self.fwhm)+(self.fwhm/2), svd_mode='lapack', 
-                                               scaling='temp-standard', scale_list=None, verbose=False)
-            x = test.get_cevr(ncomp_list=self.pclist, plot=False, plot_save=False, plot_truncation=None)
+            test = vip.psfsub.svd.SVDecomposer(self.cube, mode='annular', 
+                                               inrad=(inn*self.fwhm)-(self.fwhm/2), 
+                                               outrad=(out*self.fwhm)+(self.fwhm/2), 
+                                               svd_mode='lapack', scaling='temp-standard', 
+                                               scale_list=None, verbose=False)
+            x = test.get_cevr(ncomp_list=self.pclist, plot=False, plot_save=False, 
+                              plot_truncation=None)
             self.cevr_curve.append(x.loc[x.cevr>=cevr].iloc[0].ncomp)
 
 
@@ -404,8 +423,10 @@ class estimate_regimes:
             cbar =plt.colorbar(shrink=1, aspect=50, pad=0.009)
             cbar.ax.tick_params(labelsize=9)
             cbar.set_label(label=r'$\bar{p}$', fontsize=12)
-            plt.xticks(ticks= np.arange(0, len(self.rolling_annulus_labels), 1), labels=self.rolling_annulus_labels, rotation=45, fontsize=6)
-            plt.yticks(ticks=np.arange(0, len(self.pclist),1), labels=np.arange(1, self.pclist[-1]+1,2), fontsize=6, rotation = 0)
+            plt.xticks(ticks= np.arange(0, len(self.rolling_annulus_labels), 1), 
+                       labels=self.rolling_annulus_labels, rotation=45, fontsize=6)
+            plt.yticks(ticks=np.arange(0, len(self.pclist),1), 
+                       labels=np.arange(1, self.pclist[-1]+1,2), fontsize=6, rotation = 0)
 
             # Star indicators
             x, y = (0, 0)
@@ -413,9 +434,11 @@ class estimate_regimes:
                 for k in range(self.m[i].shape[1]):
                     if self.m[i][j][k]<=self.alpha:
                         if j==0 and k==0:
-                            plt.scatter(x,y-0.27,marker='*', c='yellow', label='Speckle-dominated', s=20, edgecolor = 'k', linewidths=0.3)
+                            plt.scatter(x,y-0.27,marker='*', c='yellow', label='Speckle-dominated', 
+                                        s=20, edgecolor = 'k', linewidths=0.3)
                         else:
-                            plt.scatter(x,y-0.27,marker='*', c='yellow', s=20, edgecolor = 'k', linewidths=0.3)
+                            plt.scatter(x,y-0.27,marker='*', c='yellow', s=20, edgecolor = 'k', 
+                                        linewidths=0.3)
                     x = x + 1
                 y = y + 1
                 x=0
@@ -455,13 +478,16 @@ class estimate_regimes:
         plt.figure(figsize=(8,6))
         if title:
             plt.title('m='+str(title)+' '+ r'$\alpha$='+str(self.alpha), fontsize=20)
-        plt.plot(self.rolling_annulus_labels,self.percent, zorder=1, color='b', linewidth=1.5, alpha=0.5, marker='o')
+        plt.plot(self.rolling_annulus_labels,self.percent, zorder=1, color='b', linewidth=1.5, 
+                 alpha=0.5, marker='o')
         plt.ylabel('PCA-space $H_{0}$ rejection rate (%)', fontsize=21)
         plt.xlabel('Rolling annulus ($\lambda/D$)', fontsize=21)
-        plt.hlines(y=50, xmin=0, xmax=len(self.rolling_annulus_labels), color='k', linestyle='--', linewidth=2, zorder=4, label='Threshold')
+        plt.hlines(y=50, xmin=0, xmax=len(self.rolling_annulus_labels), color='k', linestyle='--', 
+                   linewidth=2, zorder=4, label='Threshold')
         plt.text(x=0.6, y=50+5, s='Speckle-dominated', zorder=5, size=12)
         plt.text(x=0.6, y=50-6, s='Background-dominated', zorder=5, size=12)
-        plt.xticks(ticks= np.arange(0, len(self.rolling_annulus_labels), 1), labels=self.rolling_annulus_labels, rotation=45, fontsize=17)
+        plt.xticks(ticks= np.arange(0, len(self.rolling_annulus_labels), 1), 
+                   labels=self.rolling_annulus_labels, rotation=45, fontsize=17)
         plt.yticks(fontsize=17)
         plt.ylim(0,100)
         

@@ -8,7 +8,8 @@ import datetime
 import numpy as np 
 import vip_hci as vip
 from vip_hci.config.utils_conf import pool_map, iterable
-from .utils import (compute_fwhm, mproc_crop_rescube, mproc_snr, mproc_crop, normalize, plot_random_sequences, pca_space)
+from .utils import (compute_fwhm, mproc_crop_rescube, mproc_snr, mproc_crop, normalize, 
+                    plot_random_sequences, pca_space)
 
 
 class predict:
@@ -52,7 +53,7 @@ class predict:
     """
 
     def __init__(self, cube, pa, psf, pxscale, regime, patch_size, pc_range, model, foldername, 
-                 maxvar, nfr_seq, add_snr=True, fwhm=False,nproc=2):
+                 maxvar, nfr_seq, add_snr=True, fwhm=False,nproc=2, verbose=True):
 
         self.model      = model
         self.regime     = regime
@@ -71,6 +72,7 @@ class predict:
         self.variance   = maxvar
         self.nfr_seq    = nfr_seq
         self.add_snr    = add_snr
+        self.verbose    = verbose
 
         if pc_range:
             self.pclist = np.arange(pc_range[0], pc_range[1], pc_range[2])
@@ -121,12 +123,15 @@ class predict:
         res_cube = np.array(res_cube)
         
         # Compute all pixels in the annulus
-        self.x_inf, self.y_inf = vip.var.get_annulus_segments(data= self.cube[0], inner_radius=sep-self.fwhm/2, 
-                                                              width=self.fwhm, nsegm=1, mode='ind')[0]
+        self.x_inf, self.y_inf = vip.var.get_annulus_segments(data= self.cube[0], 
+                                                              inner_radius=sep-self.fwhm/2, 
+                                                              width=self.fwhm, nsegm=1, 
+                                                              mode='ind')[0]
 
         #print('mlar')
         # Multiprocessing: Compute MLAR sequences by cropping square patches
-        self.mlar_inf = pool_map(1, mproc_crop, res_cube, self.patch_size, iterable(self.x_inf), iterable(self.y_inf))
+        self.mlar_inf = pool_map(1, mproc_crop, res_cube, self.patch_size, iterable(self.x_inf), 
+                                 iterable(self.y_inf))
 
         #print('Snr curves')
         # Multiprocessing: Compute S/N curves by computing the S/N
@@ -134,7 +139,8 @@ class predict:
         self.snr_inf =[]
         for pc in range(len(self.pclist)):
             #print(pc)
-            res = pool_map(1, mproc_snr, res_cube, self.fwhm, pc, iterable(self.x_inf), iterable(self.y_inf))
+            res = pool_map(1, mproc_snr, res_cube, self.fwhm, pc, iterable(self.x_inf), 
+                           iterable(self.y_inf))
             pcs.append(res)
         for i in range(len(pcs[0])):
             Bi = [sublist[i] for sublist in pcs]
@@ -143,20 +149,6 @@ class predict:
         # Transform to numpy arrays
         self.mlar_inf = np.array(self.mlar_inf)
         self.snr_inf  = np.array(self.snr_inf)
-
-        #plot_random_sequences(n=10, mlar=tuple(self.mlar_inf))
-
-        #print(self.mlar_inf.shape)
-        #print(self.snr_inf.shape)
-
-        '''
-        # Multiprocessing: For each pixel, crop a square patch  
-        res = pool_map(1, mproc_crop_rescube, res_cube, self.fwhm, self.pclist, 
-                       self.patch_size, iterable(self.x_inf), iterable(self.y_inf))
-
-        self.mlar_inf = [row[0] for row in res]
-        self.snr_inf  = np.array([row[1] for row in res])
-        '''
 
         # Normalize all patch sequences for inference
         self.mlar_inf = normalize(np.array(self.mlar_inf), mode='slice')
@@ -172,12 +164,13 @@ class predict:
 
         self.regname = 'reg_'+str(self.regime[0])+'_'+str(self.regime[-1])
 
-        print(19*'--')
-        msg = '\033[1mPredictor\033[0m running ({}-{} \u03BB/D regime)'.format(self.regime[0], 
-                                                                                self.regime[-1])
-        print(msg)
-        print('Starting time: '+str(datenow)+' ('+str(timenow)+')')
-        print(19*'--')
+        if self.verbose:
+            print(19*'--')
+            msg = '\033[1mPredictor\033[0m running ({}-{} \u03BB/D regime)'.format(self.regime[0], 
+                                                                                    self.regime[-1])
+            print(msg)
+            print('Starting time: '+str(datenow)+' ('+str(timenow)+')')
+            print(19*'--')
 
         self.detmap = np.zeros_like(self.cube[0])
         self.detections_mlar=[]
@@ -215,15 +208,18 @@ class predict:
                     self.detections_snr.append(self.snr_inf[i])
                     self.detections_xy.append((y,x))
 
-            print(str(sep) + ' \u03BB/D:')
-            print('\t Pixels to predict: ', len(self.x_inf))
-            print('\t Pixel >50% confidence: ', ann_det)
+            if self.verbose: 
+                print(str(sep) + ' \u03BB/D:')
+                print('\t Pixels to predict: ', len(self.x_inf))
+                print('\t Pixel >50% confidence: ', ann_det)
 
-        vip.fits.write_fits(fitsfilename=self.foldername+'/Detection_map/mlar_detections_'+str(self.regname)+'.fits', array=np.array(self.detections_mlar))
-        vip.fits.write_fits(fitsfilename=self.foldername+'/Detection_map/snr_detections_'+str(self.regname)+'.fits', array=np.array(self.detections_snr))
-        vip.fits.write_fits(fitsfilename=self.foldername+'/Detection_map/xy_detections_'+str(self.regname)+'.fits', array=np.array(self.detections_xy))
+        if self.foldername:
+            vip.fits.write_fits(fitsfilename=self.foldername+'/Detection_map/mlar_detections_'+str(self.regname)+'.fits', array=np.array(self.detections_mlar))
+            vip.fits.write_fits(fitsfilename=self.foldername+'/Detection_map/snr_detections_'+str(self.regname)+'.fits', array=np.array(self.detections_snr))
+            vip.fits.write_fits(fitsfilename=self.foldername+'/Detection_map/xy_detections_'+str(self.regname)+'.fits', array=np.array(self.detections_xy))
 
         end = time.time()
         proc_time = np.round(int(end-start)/60, 2)
-        print('Execution time: '+str(proc_time)+' min.\n')
+        if self.verbose:
+            print('Execution time: '+str(proc_time)+' min.\n')
                 
