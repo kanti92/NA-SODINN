@@ -281,10 +281,11 @@ def newfolder(folder_name):
     os.mkdir(folder_name)
     os.makedirs(os.path.join(folder_name, "Models"), exist_ok=True)
     os.makedirs(os.path.join(folder_name, "Injection_fluxes"), exist_ok=True)
-    os.makedirs(os.path.join(folder_name, "Characterization"), exist_ok=True)
     os.makedirs(os.path.join(folder_name, "Detection_map"), exist_ok=True)
     os.makedirs(os.path.join(folder_name, "Regimes"), exist_ok=True)
-    os.makedirs(os.path.join(folder_name, "Data"), exist_ok=True)
+    absolute_path = os.path.abspath(folder_name)
+    print('The folder ' + str(absolute_path) + ' has been created.')
+
 
 
 def compute_snrmap(frame, fwhm, nproc=1):

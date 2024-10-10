@@ -52,7 +52,7 @@ class estimate_fluxes:
     """
 
     def __init__(self, cube, pa, psf, pxscale, snr_range, regime, fwhm=False, pceval=1, ninj=50, 
-                 save=False, plot=False, eval_mode='pca', nproc=1):
+                 save=False, plot=False, eval_mode='pca', verbose=True, nproc=1):
 
         self.cube      = cube
         self.pa        = pa
@@ -74,6 +74,7 @@ class estimate_fluxes:
         self.save      = save
         self.plot      = plot
         self.eval_mode = eval_mode
+        self.verbose   = verbose
 
 
     def test_frange(self, sep, ninj, plot=True, eval_mode='pca'):
@@ -214,6 +215,10 @@ class estimate_fluxes:
         '''
             The main routine. It executes the working flux of the class.
         '''
+
+        if self.verbose:
+            print('\t Estimating fluxes for injections')
+
         # Compute initial range
         self.cx, self.cy = vip.var.frame_center(self.cube[0])
         mean,std,_,_ = vip.stats.cube_basic_stats(self.cube, region='annulus', radius=self.fwhm/2, 
@@ -232,7 +237,6 @@ class estimate_fluxes:
 
         r = [fluxmin, fluxmax]
         self.frange = np.copy(r)
-        #print('Initial: ', self.frange)
 
         self.diff_peak, self.rate = 1, 0
         self.n=0
@@ -255,8 +259,6 @@ class estimate_fluxes:
             self.lowrates.append(np.round(np.abs(self.rate_lower),2))
             self.diff_peaks.append(np.round(self.diff_peak,2))
             self.n+=1
-
-            #print('Testing: ',self.frange)
 
         return self.frange
 

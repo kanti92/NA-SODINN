@@ -90,7 +90,7 @@ class generate():
 
     def __init__(self, cube, pa, psf, pxscale, regime, patch_size=2, pc_range=False, variance=0.95, nframes=12, snr_range=[1,3], 
                  pceval=1, nseq_ann=100, ninj=400, da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, fwhm=False,
-                 save=False, h5file=False, eval_mode='pca', minsep=4, nproc=8):
+                 save=False, h5file=False, eval_mode='pca', minsep=4, debug=False, verbose=True, nproc=8):
 
 
         self.cube        = cube
@@ -119,6 +119,8 @@ class generate():
         self.h5file      = h5file
         self.eval_mode   = eval_mode
         self.minsep      = minsep
+        self.verbose     = verbose
+        self.debug       = debug
 
         if pc_range:
             self.pclist = np.arange(pc_range[0], pc_range[1], pc_range[2])
@@ -142,13 +144,13 @@ class generate():
                                     self.regime[-1]*self.fwhm, 
                                     newvar, self.nfr_seq)
             
-        print('pclist = ', self.pclist)
+       
 
 
 
     
 
-    def cplus_ann(self, sep=2, frange=None, snr_range = [1,3], plot=False, augmentation=False):
+    def cplus_ann(self, sep=2, frange=None, snr_range = [1,3], debug=False, augmentation=False):
     
         '''
             Function that is used to generate C+ sequences (exoplanet) given an annulus, 
@@ -159,10 +161,16 @@ class generate():
         if frange:
             self.frange = frange
         else:
-            self.frange = estimate_fluxes(self.cube, self.pa, self.psf, self.pxscale, 
-                                          snr_range, self.regime, self.fwhm, self.pceval, 
-                                          self.ninj,self.save+'/Injection_fluxes', plot, self.eval_mode, 
-                                          self.nproc).run(sep)
+            if self.save:
+                self.frange = estimate_fluxes(self.cube, self.pa, self.psf, self.pxscale, 
+                                            snr_range, self.regime, self.fwhm, self.pceval, 
+                                            self.ninj,self.save+'/Injection_fluxes', debug, self.eval_mode, 
+                                            self.verbose, self.nproc).run(sep)
+            else:
+                self.frange = estimate_fluxes(self.cube, self.pa, self.psf, self.pxscale, 
+                                            snr_range, self.regime, self.fwhm, self.pceval, 
+                                            self.ninj,self.save, debug, self.eval_mode, self.verbose,
+                                            self.nproc).run(sep)
 
         # Used for contrast module   
         self.ini_flux = self.frange[0]
@@ -311,13 +319,7 @@ class generate():
             Bi = [sublist[i] for sublist in pcs]
             snr_s2.append(Bi)
 
-        '''
-        # Multiprocessing: For each pixel, crop a square patch 
-        res_subset_2 = pool_map(5, mproc_crop_rescube, res_cube, self.fwhm, self.pclist, 
-                                self.patch_size, iterable(x[subset_2_ind]), iterable(y[subset_2_ind]))
-        mlar_s2 = [row[0] for row in res_subset_2]
-        snr_s2  = [row[1] for row in res_subset_2]
-        '''
+
 
         #print('start augmentation')
         # DATA AUGMENTATION =====================================================================
@@ -349,11 +351,6 @@ class generate():
             ind = np.random.choice(len(mlar_ann_cminus), 1)[0]
             sx, sy = np.random.uniform(low=-(self.fwhm/3), high=self.fwhm/3, size=2)
 
-            '''
-            l.append([mlar_ann_cminus[ind], sx, sy])
-            snr_ann_cminus.append(snr_ann_cminus[ind])
-            '''
-
             mlar_shift =vip.preproc.cube_shift(cube=mlar_ann_cminus[ind], shift_x=sx, shift_y=sy,
                                             imlib='opencv', border_mode='reflect', nproc=1)
 
@@ -372,6 +369,11 @@ class generate():
         
         return mlar_ann_cminus, snr_ann_cminus, labels
     
+
+
+
+
+
 
     def run(self):
 
@@ -417,17 +419,17 @@ class generate():
         timenow = ctime.strftime("%H:%M:%S")
         datenow = ctime.strftime("%Y-%m-%d")
 
-        print(19*'--')
-        msg = '\033[1mGeneration\033[0m running ({}-{} \u03BB/D regime)'.format(self.regime[0], 
-                                                                                self.regime[-1])
-        print(msg)
-        print('Starting time: '+str(datenow)+' ('+str(timenow)+')')
-        print(19*'--')
+        if self.verbose:
+            print(19*'--')
+            msg = '\033[1mGeneration\033[0m running ({}-{} \u03BB/D regime)'.format(self.regime[0], 
+                                                                                    self.regime[-1])
+            print(msg)
+            print('Starting time: '+str(datenow)+' ('+str(timenow)+')')
+            print(19*'--')
+            print('List of PCs = ', self.pclist)
 
         svd = vip.psfsub.SVDecomposer(self.cube, 'annular', self.first_sep_px, self.first_sep_px+self.fwhm, verbose=False)
         variance_firstann = svd.get_cevr(plot=False).cevr[0]
-            
-        print('variance first ann: ', variance_firstann)
 
         self.contrast_fluxes=[]
         for sep in self.regime:
@@ -438,23 +440,21 @@ class generate():
             # Compute the variance of the annulus
             svd = vip.psfsub.SVDecomposer(self.cube, 'annular', sep*self.fwhm-self.fwhm/2, sep*self.fwhm+self.fwhm/2, verbose=False)
             variance_ann = svd.get_cevr(plot=False).cevr[0]
-            print('variance ann: ', variance_ann)
 
             # Compute the variance factor
             self.variance_factor = np.round(variance_firstann/variance_ann,4)
-            print('Factor: ',self.variance_factor)
-
-            print(str(sep) + ' \u03BB/D (CEVR at 1-PC: '+str(np.round(100*variance_ann,2))+'%):')
             
             # Generate C- class 
             t_cminus = time.time()
             res_cm = self.cminus_ann(sep*self.fwhm)
             end = time.time()
             proc_time = np.round(int(end-t_cminus)/60, 2)
-            msg = '\t C-: MLAR={} S/N={} t={} min.'.format(res_cm[0].shape, 
-                                                        np.array(res_cm[1]).shape, 
-                                                        proc_time)
-            print(msg)
+            if self.verbose:
+                print(str(sep) + ' \u03BB/D:')
+                msg = '\t C-: MLAR={} S/N={} t={} min.'.format(res_cm[0].shape, 
+                                                            np.array(res_cm[1]).shape, 
+                                                            proc_time)
+                print(msg)
 
             # Generate C+ class
             t_cplus = time.time()
@@ -475,13 +475,14 @@ class generate():
             else:
                 newrange = srange
 
-            res_cp = self.cplus_ann(sep*self.fwhm, snr_range = newrange, augmentation=True, plot=True)
+            res_cp = self.cplus_ann(sep*self.fwhm, snr_range = newrange, augmentation=True, debug=self.debug)
             end = time.time()
             proc_time = np.round(int(end-t_cplus)/60, 2)
-            msg = '\t C+: MLAR={} S/N={} Fluxes={}  S/N range={} t={} min.'.format(res_cp[0].shape, 
-                                                            np.array(res_cp[1]).shape, self.frange, newrange,
-                                                            proc_time)
-            print(msg)
+            if self.verbose:
+                msg = '\t C+: MLAR={} S/N={} Fluxes={}  S/N range={} t={} min.'.format(res_cp[0].shape, 
+                                                                np.array(res_cp[1]).shape, self.frange, newrange,
+                                                                proc_time)
+                print(msg)
 
             self.contrast_fluxes.append(self.ini_flux)
 
@@ -520,8 +521,9 @@ class generate():
 
 
         # Saving predicted fluxes for each regime.
-        np.save(self.save+'/Injection_fluxes/fluxes.npy', np.array(self.contrast_fluxes))
-        print(np.array(self.contrast_fluxes))
+        if self.save:
+            np.save(self.save+'/Injection_fluxes/fluxes.npy', np.array(self.contrast_fluxes))
+
             
 
         if not self.h5file:
@@ -543,36 +545,17 @@ class generate():
             self.mlar_cp = self.mlar_cp[idx_to_keep]
             self.snr_cp = self.snr_cp[idx_to_keep]
 
-
-
-
-            print('Removed C+ sequences: ', removed)
-            print('New C+ shape: ', self.mlar_cp.shape)
-
             # Match C- sequences
             idx = np.random.choice(len(self.mlar_cm),len(self.mlar_cp), replace=False)
             self.mlar_cm = self.mlar_cm[idx]
             self.snr_cm = self.snr_cm[idx]
-            print('New C- shape: ', self.mlar_cm.shape)
-
-
-            #self.remove_outliers()
-
-            #idx = np.random.choice(len(self.mlar_cp), int(len(self.mlar_cp)/5), replace=False)
-            #vip.fits.write_fits(self.save+'/Data/cp_mlar_'+str(self.regname)+'.fits', array=np.array(self.mlar_cp[idx]))
-            #vip.fits.write_fits(self.save+'/Data/cp_snr_'+str(self.regname)+'.fits', array=np.array(self.snr_cp[idx]))
-            #idx = np.random.choice(len(self.mlar_cm), int(len(self.mlar_cm)/5), replace=False)
-            #vip.fits.write_fits(self.save+'/Data/cm_mlar_'+str(self.regname)+'.fits', array=np.array(self.mlar_cm[idx]))
-            #vip.fits.write_fits(self.save+'/Data/cm_snr_'+str(self.regname)+'.fits', array=np.array(self.snr_cm[idx]))
-
-
-        
-
 
     
         end = time.time()
         proc_time = np.round(int(end-start)/60, 2)
-        print('Total execution time: '+str(proc_time)+' min.\n')
+
+        if self.verbose:
+            print('Total execution time: '+str(proc_time)+' min.\n')
 
 
 

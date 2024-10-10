@@ -63,7 +63,7 @@ class estimate_regimes:
 
 
     def __init__(self, cube, pa, psf, pc_range,variance=0.95, nframes=12, min_aper_rollann=100, alpha=0.05, niter=150, 
-                 gif=False, save=False, fwhm=False, minsep=1, nproc=1):
+                 gif=False, save=False, fwhm=False, minsep=1, verbose=True, nproc=1):
         
         self.cube = cube
         self.pa = pa
@@ -82,6 +82,7 @@ class estimate_regimes:
         self.nproc = nproc
         self.variance    = variance
         self.nfr_seq     = nframes
+        self.verbose= verbose
 
 
     
@@ -101,8 +102,7 @@ class estimate_regimes:
                                     round(self.minsep*self.fwhm), 
                                     round(self.cube[0].shape[0]/2)-self.fwhm, 
                                     newvar, self.nfr_seq)
-            
-        print('pclist = ', self.pclist)
+        
 
 
 
@@ -330,7 +330,8 @@ class estimate_regimes:
             plt.savefig(self.save+'/moments_evolution.png', dpi=300)
             plt.close()
         else:
-            plt.show()
+            if self.verbose:
+                plt.show()
             plt.close()
 
 
@@ -377,7 +378,7 @@ class estimate_regimes:
             mean_map = scipy.stats.hmean(pmaps[0:i])
             self.m.append(mean_map)
 
-        if gif and self.save:
+        if gif:
             self.pcapmap_animation()
 
         self.percent = []
@@ -392,65 +393,6 @@ class estimate_regimes:
         
 
 
-    def plot_pcapmap(self):
-
-        plt.figure(figsize=(11,13), dpi=100)
-        #plt.title(title, fontsize=21)
-        plt.imshow(self.pcapmap, cmap='viridis', vmin=0, vmax=1)
-        cbar =plt.colorbar(shrink=1, aspect=50, pad=0.02)
-        cbar.ax.tick_params(labelsize=15)
-        cbar.set_label(label=r'$\bar{p}$', fontsize=20)
-        plt.ylabel('principal component', fontsize=19)
-        plt.xlabel('Rolling annulus ($\lambda/D$)', fontsize=19)
-        plt.yticks(ticks=np.arange(0, len(self.pclist),2), labels=np.arange(1, self.pclist[-1]+1,2), fontsize=15, rotation = 0)
-        plt.xticks(np.arange(0, len(self.pcapmap[0]),1), self.rolling_annulus_labels, rotation = 60, fontsize=15)
-        plt.gca().invert_yaxis()
-        plt.grid(alpha=0.2)
-
-        # Stars rate
-        x, y = (0, 0)
-        for i in range(self.pcapmap.shape[0]):
-            for j in range(self.pcapmap.shape[1]):
-                plt.annotate(xy=(x,y), text=str(round(self.pcapmap[i][j],2)), xycoords='data', 
-                            size=6, color='w', ha="center", va="center")
-                if self.pcapmap[i][j]<0.05:
-                    if i==0 and j==0:
-                        plt.scatter(x,y-0.27,marker='*', c='yellow', label=r'$\bar{p}<\alpha$', s=15)
-                    else:
-                        plt.scatter(x,y-0.27,marker='*', c='yellow', s=15)
-                x = x + 1
-            y = y + 1
-            x=0
-
-        # CEVR line
-        cevr_color='w'
-        cevr_style='--'
-        for cevr in range(len(self.cevr_curve)):
-            if cevr==0:
-                plt.hlines(y=self.cevr_curve[cevr]+0.5, xmin=-0.5+cevr, xmax=0.5+cevr, color=cevr_color, label='90% CEVR', linewidth=1, linestyle=cevr_style)
-            else:
-                plt.hlines(y=self.cevr_curve[cevr]+0.5, xmin=-0.5+cevr, xmax=0.5+cevr, color=cevr_color, linewidth=1, linestyle=cevr_style)
-            if cevr==len(self.cevr_curve)-1:
-                break
-            if self.cevr_curve[cevr]==self.cevr_curve[cevr+1]:
-                continue
-            else:
-                diff=self.cevr_curve[cevr]-self.cevr_curve[cevr+1]
-                if self.cevr_curve[cevr]<self.cevr_curve[cevr+1]:
-                    plt.vlines(x=0.5+cevr, ymin=-0.5+self.cevr_curve[cevr]+1, ymax=0.5+self.cevr_curve[cevr]+1, color=cevr_color, linewidth=1, linestyle=cevr_style)
-                    if diff!=-1:
-                        plt.vlines(x=0.5+cevr, ymin=-0.5+self.cevr_curve[cevr]+1, ymax=0.5+self.cevr_curve[cevr]-diff, color=cevr_color, linewidth=1, linestyle=cevr_style)
-                        
-                else:
-                    plt.vlines(x=0.5+cevr, ymin=-0.5+self.cevr_curve[cevr], ymax=0.5+self.cevr_curve[cevr], color=cevr_color, linewidth=1, linestyle=cevr_style)
-                    if diff!=1:
-                        plt.vlines(x=0.5+cevr, ymin=-0.5+self.cevr_curve[cevr]-(diff-1), ymax=0.5+self.cevr_curve[cevr]-1, color=cevr_color, linewidth=1, linestyle=cevr_style)
-
-        plt.legend(loc='upper center', bbox_to_anchor=(0.5, 1.07), borderpad=0.8, labelcolor='w', fontsize=11,fancybox=True, shadow=False, ncol=3, 
-                   facecolor='black', edgecolor='black', markerscale=1)
-        plt.show()
-
-
     def pcapmap_animation(self):
         filenames = []
         for i in range(len(self.m)):
@@ -463,7 +405,7 @@ class estimate_regimes:
             cbar.ax.tick_params(labelsize=9)
             cbar.set_label(label=r'$\bar{p}$', fontsize=12)
             plt.xticks(ticks= np.arange(0, len(self.rolling_annulus_labels), 1), labels=self.rolling_annulus_labels, rotation=45, fontsize=6)
-            plt.yticks(ticks=np.arange(0, len(self.pclist),2), labels=np.arange(1, self.pclist[-1]+1,2), fontsize=6, rotation = 0)
+            plt.yticks(ticks=np.arange(0, len(self.pclist),1), labels=np.arange(1, self.pclist[-1]+1,2), fontsize=6, rotation = 0)
 
             # Star indicators
             x, y = (0, 0)
@@ -483,17 +425,29 @@ class estimate_regimes:
             filenames.append(filename)
             
             plt.legend(loc=2)
-            plt.savefig(self.save+filename, bbox_inches='tight', dpi=200)
+
+            if self.save: 
+                plt.savefig(self.save+filename, bbox_inches='tight', dpi=200)
+            else:
+                plt.savefig('./'+filename, bbox_inches='tight', dpi=200)
             plt.close()
-            
-        with imageio.get_writer(self.save+'/regimes.gif', mode='I') as writer:
-            for filename in filenames:
-                image = imageio.imread(self.save+filename)
-                writer.append_data(image)
-                
-        # Remove files
-        for filename in set(filenames):
-            os.remove(self.save+filename)
+
+        if self.save:    
+            with imageio.get_writer(self.save+'/pca_pmap.gif', mode='I') as writer:
+                for filename in filenames:
+                    image = imageio.imread(self.save+filename)
+                    writer.append_data(image)
+            # Remove files
+            for filename in set(filenames):
+                os.remove(self.save+filename)
+        else:
+            with imageio.get_writer('./pca_pmap.gif', mode='I') as writer:
+                for filename in filenames:
+                    image = imageio.imread('./'+filename)
+                    writer.append_data(image)
+            # Remove files
+            for filename in set(filenames):
+                os.remove('./'+filename)
 
 
 
@@ -516,7 +470,8 @@ class estimate_regimes:
         if self.save:
             plt.savefig(self.save+'/criteria.png', dpi=300)
         else:
-            plt.show()
+            if self.verbose:
+                plt.show()
         plt.close() 
 
 
@@ -556,35 +511,6 @@ class estimate_regimes:
         clusters.append(current_cluster)  # Append the last cluster
 
         return clusters
-
-
-    '''
-    def merge_single_element_sublist(self, A):
-        A_copy = A[:]  # Make a copy of the list
-        for i in range(len(A_copy)):
-            if len(A_copy[i]) == 1:  # If sublist has only one element
-                value = A_copy[i][0]
-                min_diff = float('inf')
-                closest_index = None
-
-                # Find closest sublist
-                for j in range(len(A_copy)):
-                    if j != i:
-                        for num in A_copy[j]:
-                            diff = abs(num - value)
-                            if diff < min_diff:
-                                min_diff = diff
-                                closest_index = j
-                
-                # Append value to closest sublist
-                A[closest_index].append(value)
-                A[closest_index].sort()
-                
-                # Remove the sublist with only one element
-                del A[i]
-
-        return A  # Exit after fixing one sublist
-    '''
     
 
     def merge_single_element_sublist(self, speckle, background):
@@ -643,10 +569,13 @@ class estimate_regimes:
         timenow = ctime.strftime("%H:%M:%S")
         datenow = ctime.strftime("%Y-%m-%d")
 
-        print(19*'--')
-        print('\033[1mRegimes estimator\033[0m running')
-        print('Starting time: '+str(datenow)+' ('+str(timenow)+')')
-        print(19*'--')
+        if self.verbose:
+            print(19*'--')
+            print('\033[1mRegimes estimator\033[0m running')
+            print('Starting time: '+str(datenow)+' ('+str(timenow)+')')
+            print(19*'--')
+
+            print('List of PCs = ', self.pclist)
 
         self.rescube = pool_map(self.nproc, mproc_compute_rescube,self.cube, self.pa_rev, 
                                 self.fwhm, iterable(self.pclist))

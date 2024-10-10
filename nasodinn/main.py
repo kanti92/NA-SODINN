@@ -96,15 +96,14 @@ class nasodinn:
             Folder where results will be saved.
     """
 
-    def __init__(self, cube, pa, psf, psfn, pxscale, patch_size=2, pc_range=False, 
-                 snr_range=[1,3], pceval=1, nseq_ann=100, ninj=400, train_size=0.7, 
+    def __init__(self, cube, pa, psfn, pxscale, psf=None, patch_size=2, pc_range=False, 
+                 snr_range=[1,3], pceval=1, nseq_ann=100, ninj=300, train_size=0.7, 
                  batch_size=120, max_epochs=20, patience=3, mindelta=0.001, lrate=0.003, maxvar=0.95, nfr_seq=12,
-                 da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, niter=200, minsep=False, add_snr=True,
-                 min_aper_rollann=100, alpha=0.05, foldername=False, h5file=False, fwhm=False, thr_cc=0.9, 
-                 save_gif=False, eval_mode='pca', completeness=0.9, n_fc=20, characterize=False,  mcmc_nwalkers=100, 
-                 mcmc_miniter=200, mcmc_iterlimit=2000, burnin=0.3, conv_test='ac', estimate_contrast=False,
-                 max_npeaks=4, imlib='opencv', interpolation='lanczos4', svd_mode='lapack', filename=None,
-                 targetname=None, filter=None, instrument=None, obsdate=None, nproc=8):
+                 da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, niter=200, minsep=2, add_snr=True,
+                 min_aper_rollann=100, alpha=0.01, foldername=False, h5file=False, fwhm=False, thr_cc=0.85, 
+                 save_gif=False, eval_mode='pca', completeness=0.9, n_fc=20, estimate_contrast=False,
+                 max_npeaks=4, imlib='opencv', interpolation='lanczos4', svd_mode='lapack', filename='Unknown',
+                 targetname='Unknown', filter='Unknown', instrument='Unknown', obsdate='Unknown', verbose=False, nproc=8):
     
 
         # Checking ADI cube
@@ -117,7 +116,7 @@ class nasodinn:
         else:
             self.cube = cube
 
-        # Checking parallactic angles
+        # Checking derotation angles
         if not isinstance(pa, np.ndarray):
             raise ValueError("Invalid pa: Input is not a numpy array")
         elif pa.ndim != 1:
@@ -127,21 +126,35 @@ class nasodinn:
         else:
             self.pa   = pa
 
-        # Checking PSF
-        if not isinstance(psf, np.ndarray):
+        # Checking normalized PSF
+        if not isinstance(psfn, np.ndarray):
             raise ValueError("Invalid psf: It is not a numpy array")
-        elif psf.ndim != 2:
+        elif psfn.ndim != 2:
             raise ValueError("Invalid psf: It is not a 2D array")
-        elif np.isnan(psf).any():
+        elif np.isnan(psfn).any():
             raise ValueError("Invalid psf: It contains NaN values")
         else:
-            self.psf  = psf
             self.psfn = psfn
             if fwhm:
                 self.fwhm = fwhm
                 print('FWHM set manually to '+str(fwhm)+' pxs')
             else:
-                self.fwhm = compute_fwhm(self.psf)
+                self.fwhm = compute_fwhm(self.psfn)
+
+        # Checking non-normalized PSF
+        self.psf = psf
+        if psf is None:
+            pass
+        else:
+            if not isinstance(psf, np.ndarray):
+                raise ValueError("Invalid psf: It is not a numpy array")
+            if psf.ndim != 2:
+                raise ValueError("Invalid psf: It is not a 2D array")
+            if np.isnan(psf).any():
+                raise ValueError("Invalid psf: It contains NaN values")
+
+                
+            
 
         # Checking pixel-scale
         if not isinstance(pxscale, (float, np.floating)):
@@ -266,15 +279,13 @@ class nasodinn:
         else:
             self.mindelta = mindelta
 
-        # Checking the foldername for training
-        if foldername is not False:
+        # Checking the foldername 
+        self.foldername = foldername
+        if self.foldername is not False:
             if not isinstance(foldername, str):
                 raise ValueError("Invalid foldername: It is not a string")
-            else:
-                self.foldername = foldername
-                newfolder(self.foldername)
         else:
-            self.foldername = foldername
+            pass
 
         # Checking the learning rate for training
         if not isinstance(lrate, float) or lrate < 0:
@@ -292,15 +303,9 @@ class nasodinn:
         self.gif            = save_gif
         self.h5file         = h5file
         self.eval_mode      = eval_mode
-        self.charac_cand    = characterize
-        self.mcmc_nwalkers  = mcmc_nwalkers
-        self.mcmc_miniter   = mcmc_miniter
-        self.mcmc_iterlimit = mcmc_iterlimit
         self.svd_mode       = svd_mode
         self.imlib          = imlib
         self.interpolation  = interpolation
-        self.conv_test      = conv_test
-        self.burnin         = burnin
         self.max_npeaks     = max_npeaks
         self.targetname     = targetname
         self.filter         = filter
@@ -314,65 +319,46 @@ class nasodinn:
         self.thr_cc         = thr_cc
         self.estimate_contrast = estimate_contrast
         self.add_snr        = add_snr
+        self.verbose        = verbose
      
 
-        parameters = {
-                      'Filename': self.filename,
-                      'Target': self.targetname,
-                      'Instrument': self.instrument,
-                      'Filter (band)': self.filter,
-                      'Observation date': self.obsdate,
-                      'Pixel-scale': self.pxscale,
-                      'Number of frames in the cube': self.cube.shape[0],
-                      'Frame size [px]': self.cube.shape[1],
-                      'Field rotation [deg]': np.round((np.abs(self.pa[-1]-self.pa[0])),2),
-                      'FWHM [px]': self.fwhm,
-                      'Max. variance in PCA': self.maxvar,
-                      'Nframes in per sequence': self.nfr_seq,
-                      'Minimum samples in rolling annulus': self.min_aper_rollann,
-                      'Significance threshold': self.alpha,
-                      'Number of different resel arrangements per rolling annulus': self.niter,
-                      'Save PCA-pmap gif': self.gif,
-                      'Number of injection/ann at estimating fluxes': self.ninj,
-                      'S/N of injection computed through': self.eval_mode,
-                      'S/N range of injections': self.snr_range,
-                      'PCA range (first mode, last mode, spacing)': self.pc_range,
-                      'Number of sequences/ann to generate': self.nseq_ann,
-                      'Patch size [px]': self.patch_size,
-                      'Inner working angle [px]': self.minsep,
-                      'Augmentation rate for average': self.da_avg_rate,
-                      'Augmentation rate for rotation': self.da_rot_rate,
-                      'Augmentation rate for shift': self.da_shf_rate,
-                      'Save training in H5file': self.h5file,
-                      'Train size rate': self.train_size,
-                      'Batch size': self.batch_size,
-                      'Maximum number of training epochs': self.max_epochs,
-                      'Patience': self.patience,
-                      'Minimum delta': self.mindelta,
-                      'Learning rate': self.lrate,
-                    }
-        save_parameters_to_file(parameters, self.foldername+'/report.txt')
-        
-        print_system_info()
+        if self.verbose:
+            print_system_info()
 
 
     def estimate_noise_regimes(self):
-        self.estimate = estimate_regimes(self.cube, self.pa, self.psfn, self.pc_range, self.maxvar, self.nfr_seq, 
-                                         self.min_aper_rollann, self.alpha, self.niter, self.gif, 
-                                         self.foldername+'/Regimes', self.fwhm, self.minsep, self.nproc)
+        if self.foldername is False:
+            self.estimate = estimate_regimes(self.cube, self.pa, self.psfn, self.pc_range, self.maxvar, self.nfr_seq, 
+                                            self.min_aper_rollann, self.alpha, self.niter, self.gif, 
+                                            self.foldername, self.fwhm, self.minsep, self.verbose, self.nproc)
+            
+        else:
+            self.estimate = estimate_regimes(self.cube, self.pa, self.psfn, self.pc_range, self.maxvar, self.nfr_seq, 
+                                            self.min_aper_rollann, self.alpha, self.niter, self.gif, 
+                                            self.foldername+'/Regimes', self.fwhm, self.minsep, self.verbose, self.nproc)
+            
         self.estimate.run()
+        
 
 
-    def generate_training(self):
-        self.generate = generate(self.cube, self.pa, self.psfn, self.pxscale, 
-                                 self.regime, self.patch_size, self.pc_range, self.maxvar, self.nfr_seq, 
-                                 self.snr_range, self.pceval, self.nseq_ann, 
-                                 self.ninj, self.da_rot_rate, self.da_avg_rate, 
-                                 self.da_shf_rate, self.fwhm, self.foldername, self.h5file, 
-                                 self.eval_mode, self.minsep,
-                                 self.nproc)
+
+    def generate_training(self, debug=False):
+        if not hasattr(self, 'regime'):
+            raise AttributeError(
+        'nasodinn works on noise regimes, and it currently lacks the corresponding attribute "regime". '
+        'You can manually set this attribute or first run the "estimate_noise_regimes" routine to estimate them.'
+         )
+        else:
+            self.generate = generate(self.cube, self.pa, self.psfn, self.pxscale, 
+                                    self.regime, self.patch_size, self.pc_range, self.maxvar, self.nfr_seq, 
+                                    self.snr_range, self.pceval, self.nseq_ann, 
+                                    self.ninj, self.da_rot_rate, self.da_avg_rate, 
+                                    self.da_shf_rate, self.fwhm, self.foldername, self.h5file, 
+                                    self.eval_mode, self.minsep, debug, self.verbose,
+                                    self.nproc)
         
         self.generate.run()
+        
         if self.generate.mlar_cp.shape[2] is not self.patch_size:
             self.patch_size = self.generate.mlar_cp.shape[2]
             print('Patch size has been changed to '+str(self.generate.mlar_cp.shape[2]))
@@ -413,6 +399,50 @@ class nasodinn:
 
 
     def run(self):
+
+        # Create folder to store results
+        if self.foldername is not False:
+            newfolder(self.foldername)
+        else:
+            print('For the .run routine, you need to specify "foldername" first.')
+
+
+        parameters = {
+                      'Filename': self.filename,
+                      'Target': self.targetname,
+                      'Instrument': self.instrument,
+                      'Filter (band)': self.filter,
+                      'Observation date': self.obsdate,
+                      'Pixel-scale': self.pxscale,
+                      'Number of frames in the cube': self.cube.shape[0],
+                      'Frame size [px]': self.cube.shape[1],
+                      'Field rotation [deg]': np.round((np.abs(self.pa[-1]-self.pa[0])),2),
+                      'FWHM [px]': self.fwhm,
+                      'Max. variance in PCA': self.maxvar,
+                      'Nframes in per sequence': self.nfr_seq,
+                      'Minimum samples in rolling annulus': self.min_aper_rollann,
+                      'Significance threshold': self.alpha,
+                      'Number of different resel arrangements per rolling annulus': self.niter,
+                      'Save PCA-pmap gif': self.gif,
+                      'Number of injection/ann at estimating fluxes': self.ninj,
+                      'S/N of injection computed through': self.eval_mode,
+                      'S/N range of injections': self.snr_range,
+                      'PCA range (first mode, last mode, spacing)': self.pc_range,
+                      'Number of sequences/ann to generate': self.nseq_ann,
+                      'Patch size [px]': self.patch_size,
+                      'Inner working angle [px]': self.minsep,
+                      'Augmentation rate for average': self.da_avg_rate,
+                      'Augmentation rate for rotation': self.da_rot_rate,
+                      'Augmentation rate for shift': self.da_shf_rate,
+                      'Save training in H5file': self.h5file,
+                      'Train size rate': self.train_size,
+                      'Batch size': self.batch_size,
+                      'Maximum number of training epochs': self.max_epochs,
+                      'Patience': self.patience,
+                      'Minimum delta': self.mindelta,
+                      'Learning rate': self.lrate,
+                    }
+        save_parameters_to_file(parameters, self.foldername+'/report.txt')
 
         # Estimate noise regimes across the FoV
         self.estimate_noise_regimes()
