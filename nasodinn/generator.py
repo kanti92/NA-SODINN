@@ -217,6 +217,7 @@ class generate():
         # Multiprocessing: For each residual cube, crop square patch around the injection 
         res = pool_map(self.nproc, mproc_crop_rescube, iterable(res), self.fwhm, self.pclist, 
                        self.patch_size, iterable(xnew), iterable(ynew))
+        
         mlar_ann_cplus = [row[0] for row in res]
         snr_ann_cplus  = [row[1] for row in res]
         
@@ -426,7 +427,7 @@ class generate():
 
         if self.verbose:
             print(19*'--')
-            msg = '\033[1mGeneration\033[0m running ({}-{} \u03BB/D regime)'.format(self.regime[0], 
+            msg = '\033[1mGenerator\033[0m running ({}-{} \u03BB/D regime)'.format(self.regime[0], 
                                                                                     self.regime[-1])
             print(msg)
             print('Starting time: '+str(datenow)+' ('+str(timenow)+')')
@@ -438,6 +439,8 @@ class generate():
         variance_firstann = svd.get_cevr(plot=False).cevr[0]
 
         self.contrast_fluxes=[]
+        self.franges_regimes=[]
+
         for sep in self.regime:
 
             # Copy initial S/N range
@@ -493,6 +496,7 @@ class generate():
                 print(msg)
 
             self.contrast_fluxes.append(self.ini_flux)
+            self.franges_regimes.append(self.frange)
 
 
             if self.h5file:

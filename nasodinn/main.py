@@ -12,7 +12,7 @@ from .generator import generate
 from .trainer import train
 from .predictor import predict 
 from .contrast import contrast_curve
-from .thresholder import threshold
+from .thresholder import detection_threshold
 from .utils import compute_fwhm, newfolder, print_system_info, binary_maps, save_parameters_to_file
 import warnings
 from scipy.interpolate import interp1d
@@ -101,8 +101,8 @@ class nasodinn:
                  snr_range=[1,3], pceval=1, nseq_ann=100, ninj=300, train_size=0.7, 
                  batch_size=120, max_epochs=20, patience=3, mindelta=0.001, lrate=0.003, 
                  maxvar=0.95, nfr_seq=12, da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, 
-                 niter=200, minsep=2, add_snr=True, min_aper_rollann=100, alpha=0.01, 
-                 foldername=False, h5file=False, fwhm=False, thr_cc=0.85, save_gif=False, 
+                 niter=200, minsep=2, add_snr=True, min_aper_rollann=100, alpha=0.01, thr_range=(0.05,1,0.01),
+                 thr_ninj_ann=20, foldername=False, h5file=False, fwhm=False, thr_cc=0.85, npix_eval=1, save_gif=False, 
                  eval_mode='pca', completeness=0.9, n_fc=20, estimate_contrast=False, max_npeaks=4, 
                  imlib='opencv', interpolation='lanczos4', svd_mode='lapack', filename='Unknown',
                  targetname='Unknown', filter='Unknown', instrument='Unknown', obsdate='Unknown', 
@@ -321,8 +321,11 @@ class nasodinn:
         self.n_fc           = n_fc
         self.thr_cc         = thr_cc
         self.estimate_contrast = estimate_contrast
+        self.npix_eval      = npix_eval
         self.add_snr        = add_snr
         self.verbose        = verbose
+        self.thr_range      = thr_range
+        self.thr_ninj_ann   = thr_ninj_ann
      
 
         if self.verbose:
@@ -401,11 +404,18 @@ class nasodinn:
                                self.verbose)
         self.predict.run()
         self.detmap = self.predict.detmap
+    
 
-        self.detmap_threhoded =threshold(self.cube, self.pa, self.psfn, self.pxscale, self.regime, 
-                                         self.patch_size, self.pc_range, self.model, 
-                                         self.foldername, self.maxvar, self.nfr_seq, self.add_snr, 
-                                         self.fwhm, self.nproc, self.verbose)
+    def threshold_detmap(self):
+
+        self.threshold = detection_threshold(self.cube, self.pa, self.psfn, self.pxscale, 
+                                             self.regime, self.patch_size, self.pc_range, 
+                                             self.model, self.generate.franges_regimes, 
+                                             self.foldername, self.maxvar, self.nfr_seq, 
+                                             self.npix_eval, self.thr_range, self.thr_ninj_ann, 
+                                             self.add_snr, self.fwhm, 
+                                             self.nproc, self.verbose)
+        self.threshold.run()
 
 
     def compute_contrast_curve(self):
@@ -484,6 +494,8 @@ class nasodinn:
             self.predict_detmap()
             vip.fits.write_fits(self.foldername+'/Detection_map/detmap_regime_'+str(self.regime[0])+'-'+str(self.regime[1])+'.fits', self.predict.detmap)
             self.separated_maps.append(self.predict.detmap)
+
+            self.threshold_detmap()
 
             
 

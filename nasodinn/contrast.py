@@ -11,14 +11,16 @@ import numpy as np
 import vip_hci as vip
 from hciplot import plot_frames
 from vip_hci.config.utils_conf import pool_map, iterable
-from .utils import (compute_fwhm, mproc_snr, mproc_crop, normalize, plot_random_sequences, pca_space, mproc_rescube)
+from .utils import (compute_fwhm, mproc_snr, mproc_crop, normalize, plot_random_sequences, 
+                    pca_space, mproc_rescube)
 from .predictor import predict 
 
 
 class contrast_curve:
 
-    def __init__(self, cube, pa, psf, psfn, model, ini_flux, regime, fwhm, pxscale, detmap, patch_size, maxvar, nfr_seq, pc_range, 
-                 completeness=0.9, n_fc=20, threshold=0.9,  foldername='./test', nproc=6):
+    def __init__(self, cube, pa, psf, psfn, model, ini_flux, regime, fwhm, pxscale, detmap, 
+                 patch_size, maxvar, nfr_seq, pc_range, completeness=0.9, n_fc=20, threshold=0.9,  
+                 foldername='./test', nproc=6):
         self.model    = model
         self.regime   = regime
         self.cube     = cube
@@ -99,18 +101,22 @@ class contrast_curve:
             res_cube = np.array(res_cube)
 
         # Compute all pixels in the annulus
-        self.x_inf, self.y_inf = vip.var.get_annulus_segments(data= self.cube[0], inner_radius=sep-self.fwhm/2, 
-                                                              width=self.fwhm, nsegm=1, mode='ind')[0]
+        self.x_inf, self.y_inf = vip.var.get_annulus_segments(data= self.cube[0], 
+                                                              inner_radius=sep-self.fwhm/2, 
+                                                              width=self.fwhm, nsegm=1, 
+                                                              mode='ind')[0]
         
         # Compute MLAR sequences by cropping square patches
-        mlar_inf = pool_map(1, mproc_crop, res_cube, self.patch_size, iterable(self.x_inf), iterable(self.y_inf))
+        mlar_inf = pool_map(1, mproc_crop, res_cube, self.patch_size, iterable(self.x_inf), 
+                            iterable(self.y_inf))
 
         # Compute S/N curves by computing the S/N
         pcs=[]
         snr_inf =[]
         for pc in range(len(self.pclist)):
             #print(pc)
-            res = pool_map(1, mproc_snr, res_cube, self.fwhm, pc, iterable(self.x_inf), iterable(self.y_inf))
+            res = pool_map(1, mproc_snr, res_cube, self.fwhm, pc, iterable(self.x_inf), 
+                           iterable(self.y_inf))
             pcs.append(res)
         for i in range(len(pcs[0])):
             Bi = [sublist[i] for sublist in pcs]
@@ -140,8 +146,9 @@ class contrast_curve:
 
         #plot_frames((cubefc[0], detmap), show_center=True)
    
-        sodinn_binary=vip.metrics.compute_binary_map(detmap, [threshold], (x_fc, y_fc), self.fwhm, npix=npixs,
-                                                     overlap_threshold=0.7, max_blob_fact=2,plot=False,
+        sodinn_binary=vip.metrics.compute_binary_map(detmap, [threshold], (x_fc, y_fc), self.fwhm, 
+                                                     npix=npixs,overlap_threshold=0.7, 
+                                                     max_blob_fact=2,plot=False,
                                                      debug=False)
             
             
@@ -229,7 +236,8 @@ class contrast_curve:
 
                 start = time.time()
                 for az in range(0,self.n_fc):
-                    detections, fps =  self.mproc_inference(sep*self.fwhm, az, level, self.threshold, 1)
+                    detections, fps =  self.mproc_inference(sep*self.fwhm, az, level, 
+                                                            self.threshold, 1)
                     if detections>0 and fps==0:
                         pos_detect.append(az) 
                 end = time.time()
@@ -272,7 +280,8 @@ class contrast_curve:
 
                 start = time.time()
                 for az in range(0,self.n_fc):
-                    detections, fps =  self.mproc_inference(sep*self.fwhm, az, level, self.threshold, 1)
+                    detections, fps =  self.mproc_inference(sep*self.fwhm, az, level, 
+                                                            sself.threshold, 1)
                     if detections>0 and fps==0:
                         pos_detect.append(az) 
 

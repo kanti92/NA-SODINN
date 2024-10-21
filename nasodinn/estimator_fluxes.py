@@ -236,7 +236,7 @@ class estimate_fluxes:
         '''
 
         if self.verbose:
-            print('\t Estimating fluxes for injections')
+            print('\t Estimating fluxes for injections...')
 
         # Compute initial range
         self.cx, self.cy = vip.var.frame_center(self.cube[0])
