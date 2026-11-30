@@ -78,7 +78,7 @@ class train:
         self.h5file     = h5file
         self.npcs       = mlar_cp.shape[1]
         self.mlar_shape = (self.npcs, self.patch_size, self.patch_size, 1)
-        self.snr_shape  = (self.npcs)
+        self.snr_shape  = (self.npcs,)
         self.add_snr    = add_snr
         self.verbose    = verbose
     
@@ -128,6 +128,14 @@ class train:
         mlar_train, snr_train, self.y_train = shuffle(mlar_train, snr_train, label_train)
         mlar_valid, snr_valid, self.y_valid = shuffle(mlar_valid, snr_valid, label_valid)
 
+        print('Shapes for training:')
+        print('mlar_train: ', mlar_train.shape)
+        print('snr_train: ', snr_train.shape)
+        print('y_train: ', self.y_train.shape)
+        print('mlar_valid: ', mlar_valid.shape)
+        print('snr_valid: ', snr_valid.shape)
+        print('y_valid: ', self.y_valid.shape)
+        
         # Reshape data for training
         mlar_train_res = mlar_train.reshape(mlar_train.shape[0], mlar_train.shape[1], 
                                             mlar_train.shape[2], mlar_train.shape[3],1)
@@ -150,6 +158,8 @@ class train:
 
 
     def architecture(self):
+
+
         input_mlar = keras.Input(shape=self.mlar_shape, name='mlar_input')
         input_snr  = keras.Input(shape=self.snr_shape, name='snr_input')
 
@@ -281,6 +291,39 @@ class train:
 
 
     def run(self):
+
+        def binary_focal_loss(gamma=2.0, alpha=0.25):
+            def loss(y_true, y_pred):
+                epsilon = bk.epsilon()
+                y_pred = bk.clip(y_pred, epsilon, 1. - epsilon)
+                pt = tf.where(bk.equal(y_true, 1), y_pred, 1 - y_pred)
+                return -bk.mean(alpha * bk.pow(1. - pt, gamma) * bk.log(pt))
+            return loss
+        
+        def dual_focal_loss(alpha=0.25, beta=0.25, gamma=2.0, delta=2.0, smoothing=0.05):
+            """
+            Dual Focal Loss with optional label smoothing.
+            
+            alpha: weight for positive class term
+            beta:  weight for negative class term
+            gamma: focusing parameter for positive class
+            delta: focusing parameter for negative class
+            smoothing: amount of label smoothing to apply (0.0 disables it)
+            """
+            def loss(y_true, y_pred):
+                epsilon = bk.epsilon()
+                y_pred = bk.clip(y_pred, epsilon, 1. - epsilon)
+
+                # 🧪 Apply label smoothing here
+                if smoothing > 0.0:
+                    y_true = y_true * (1.0 - smoothing) + 0.5 * smoothing
+
+                pos_term = -alpha * bk.pow(1.0 - y_pred, gamma) * y_true * bk.log(y_pred)
+                neg_term = -beta  * bk.pow(y_pred, delta) * (1.0 - y_true) * bk.log(1.0 - y_pred)
+
+                return bk.mean(pos_term + neg_term)
+
+            return loss
              
         start = time.time()
         ctime = datetime.datetime.now()
@@ -311,9 +354,25 @@ class train:
         lr_schedule = tf.keras.optimizers.schedules.ExponentialDecay(
                          initial_learning_rate=self.lrate,decay_steps=10000,
                          decay_rate=0.01)
+        
+        ####
+        #from tensorflow.keras.losses import BinaryCrossentropy
+        #loss_fn = BinaryCrossentropy(label_smoothing=0.01)
+        #self.model.compile(loss=loss_fn, metrics=['accuracy'], optimizer=Adam(lr_schedule))
+        ####
 
+        #self.model.compile(
+        #    loss=dual_focal_loss(alpha=0.25, beta=0.25, gamma=2.0, delta=4.0, smoothing=0.01),
+        #    metrics=['accuracy'],optimizer=Adam(lr_schedule)
+        #)
+
+        #self.model.compile(loss=binary_focal_loss(gamma=2.0, alpha=1), 
+        #                   metrics=['accuracy'], optimizer=Adam(lr_schedule))
+        
         self.model.compile(loss='binary_crossentropy', metrics=['accuracy'], 
-                           optimizer=Adam(lr_schedule))
+                          optimizer=Adam(lr_schedule))
+        
+
 
         early_stopping = EarlyStopping(monitor='val_accuracy', mode='auto', 
                             patience=self.patience, min_delta=self.mindelta,

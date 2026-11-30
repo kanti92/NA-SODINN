@@ -6,23 +6,20 @@ __all__ = ['generate']
 import vip_hci as vip
 import numpy as np 
 from vip_hci.config.utils_conf import pool_map, iterable
+from joblib import Parallel, delayed
 import time
 import h5py
 import matplotlib.pyplot as plt 
 from hciplot import plot_frames
 from sklearn.utils import shuffle
 import datetime
-from sklearn.decomposition import PCA
-from sklearn.svm import SVC
-from scipy.spatial.distance import euclidean
-from scipy.stats import multivariate_normal
 from .estimator_fluxes import estimate_fluxes
 from .utils import (compute_fwhm, mproc_compute_rescube_injection,
                     normalize, mproc_crop_rescube, mproc_crop, mproc_snr,
                     h5_create_file, h5_create_group, h5_create_dataset, 
                     h5_fill_dataset, pca_space)
-import warnings
-warnings.filterwarnings("ignore")
+
+
 
 
 class generate():
@@ -132,6 +129,7 @@ class generate():
         self.minsep      = minsep
         self.verbose     = verbose
         self.debug       = debug
+        print('debug: ', self.debug)
 
         if pc_range:
             self.pclist = np.arange(pc_range[0], pc_range[1], pc_range[2])
@@ -146,7 +144,7 @@ class generate():
                                         self.regime[0]*self.fwhm, 
                                         (self.regime[0]+1)*self.fwhm, 
                                         self.variance, self.nfr_seq)        
-
+        '''
         newvar = np.copy(self.variance)
         while len(self.pclist)<self.nfr_seq: 
             newvar = newvar+0.002
@@ -154,6 +152,7 @@ class generate():
                                     self.regime[0]*self.fwhm, 
                                     self.regime[-1]*self.fwhm, 
                                     newvar, self.nfr_seq)
+        '''
             
        
 
@@ -182,6 +181,7 @@ class generate():
                                             snr_range, self.regime, self.fwhm, self.pceval, 
                                             self.ninj,self.save, debug, self.eval_mode, 
                                             self.verbose, self.nproc).run(sep)
+  
 
         # Used for contrast module   
         self.ini_flux = self.frange[0]
@@ -193,13 +193,16 @@ class generate():
         
         # Check generation mode
         if self.nseq_ann=='auto':
-            nseq_ann = int(len(x)*3)
+            if int(len(x))>2000:
+                nseq_ann = int(len(x)*1.5)
+            else:
+                nseq_ann = int(len(x)*2)
         else:
             nseq_ann = self.nseq_ann
 
         # Check augmentation 
         if augmentation:
-            nseq_ann_noaug = int(np.round(nseq_ann*0.6))
+            nseq_ann_noaug = int(np.round(int(nseq_ann)*0.6))
 
 
         # Randomly select pixels 
@@ -210,13 +213,23 @@ class generate():
             ynew.append(y[ind])
 
         # Multiprocessing: For each pixel, inject companion + compute annular-PCA residual cube
-        res = pool_map(self.nproc, mproc_compute_rescube_injection, self.cube, self.pa, 
-                    self.psf, self.pxscale, self.fwhm, self.pclist, sep, 
-                    self.frange, iterable(xnew), iterable(ynew), cx, cy)
+        # res = pool_map(self.nproc, mproc_compute_rescube_injection, self.cube, self.pa, 
+        #             self.psf, self.pxscale, self.fwhm, self.pclist, sep, 
+        #             self.frange, iterable(xnew), iterable(ynew), cx, cy)
+        res = Parallel(n_jobs=self.nproc, verbose=0)(
+            delayed(mproc_compute_rescube_injection)(self.cube, self.pa, self.psf, self.pxscale,
+                                                    self.fwhm, self.pclist, sep, self.frange, 
+                                                    x, y, cx, cy)
+            for x, y in zip(xnew, ynew)
+        )
 
         # Multiprocessing: For each residual cube, crop square patch around the injection 
-        res = pool_map(self.nproc, mproc_crop_rescube, iterable(res), self.fwhm, self.pclist, 
-                       self.patch_size, iterable(xnew), iterable(ynew))
+        # res = pool_map(self.nproc, mproc_crop_rescube, iterable(res), self.fwhm, self.pclist, 
+        #                self.patch_size, iterable(xnew), iterable(ynew))
+        res = Parallel(n_jobs=self.nproc, verbose=0)(
+            delayed(mproc_crop_rescube)(r, self.fwhm, self.pclist, self.patch_size, x, y)
+            for r, x, y in zip(res, xnew, ynew)
+        )
         
         mlar_ann_cplus = [row[0] for row in res]
         snr_ann_cplus  = [row[1] for row in res]
@@ -227,14 +240,14 @@ class generate():
             rate_averages  = 0.3
             rate_rotations = 0.1
 
-            for i in range(int(np.round(nseq_ann*rate_averages))):
+            for i in range(int(np.round(int(nseq_ann)*rate_averages))):
                 ind_s1, ind_s2 = np.random.choice(len(mlar_ann_cplus),2)
                 mlar_ann_cplus.append(np.mean((mlar_ann_cplus[ind_s1], mlar_ann_cplus[ind_s2]), 
                                               axis=0))
                 snr_ann_cplus.append(np.mean((snr_ann_cplus[ind_s1], snr_ann_cplus[ind_s2]), 
                                              axis=0))
 
-            for i in range(int(np.round(nseq_ann*rate_rotations))):
+            for i in range(int(np.round(int(nseq_ann)*rate_rotations))):
                 ind = np.random.choice(len(mlar_ann_cplus), 1)[0]
                 angle = np.random.choice(360,1)[0]
                 ang_rot = angle*np.ones(len(mlar_ann_cplus))
@@ -266,7 +279,10 @@ class generate():
                                            width=self.fwhm, nsegm=1, mode='ind')[0]
 
         if self.nseq_ann=='auto':
-            nseq_ann = int(len(x)*3)
+            if int(len(x))>2000:
+                nseq_ann = int(len(x)*1.5)
+            else:
+                nseq_ann = int(len(x)*2)
         else:
             nseq_ann = self.nseq_ann
 
@@ -286,13 +302,22 @@ class generate():
 
 
         # New method 
-        mlar_s1 = pool_map(1, mproc_crop, res_cube, self.patch_size, iterable(x[subset_1_ind]), 
-                           iterable(y[subset_1_ind]))
+        # mlar_s1 = pool_map(1, mproc_crop, res_cube, self.patch_size, iterable(x[subset_1_ind]), 
+        #                    iterable(y[subset_1_ind]))
+        mlar_s1 = Parallel(n_jobs=1, verbose=0)(
+            delayed(mproc_crop)(res_cube, self.patch_size, xi, yi)
+            for xi, yi in zip(x[subset_1_ind], y[subset_1_ind])
+        )
+
         pcs=[]
         snr_s1 =[]
         for pc in range(len(self.pclist)):
-            res = pool_map(1, mproc_snr, res_cube, self.fwhm, pc, iterable(x[subset_1_ind]), 
-                           iterable(y[subset_1_ind]))
+            # res = pool_map(1, mproc_snr, res_cube, self.fwhm, pc, iterable(x[subset_1_ind]), 
+            #                iterable(y[subset_1_ind]))
+            res = Parallel(n_jobs=1, verbose=0)(
+                delayed(mproc_snr)(res_cube, self.fwhm, pc, xi, yi)
+                for xi, yi in zip(x[subset_1_ind], y[subset_1_ind])
+            )
             pcs.append(res)
         for i in range(len(pcs[0])):
             Bi = [sublist[i] for sublist in pcs]
@@ -315,13 +340,22 @@ class generate():
 
 
         # New method 
-        mlar_s2 = pool_map(1, mproc_crop, res_cube, self.patch_size, iterable(x[subset_2_ind]), 
-                           iterable(y[subset_2_ind]))
+        # mlar_s2 = pool_map(1, mproc_crop, res_cube, self.patch_size, iterable(x[subset_2_ind]), 
+        #                    iterable(y[subset_2_ind]))
+        mlar_s2 = Parallel(n_jobs=1, verbose=0)(
+            delayed(mproc_crop)(res_cube, self.patch_size, xi, yi)
+            for xi, yi in zip(x[subset_2_ind], y[subset_2_ind])
+        )
+                           
         pcs=[]
         snr_s2 =[]
         for pc in range(len(self.pclist)):
-            res = pool_map(1, mproc_snr, res_cube, self.fwhm, pc, iterable(x[subset_2_ind]), 
-                           iterable(y[subset_2_ind]))
+            # res = pool_map(1, mproc_snr, res_cube, self.fwhm, pc, iterable(x[subset_2_ind]), 
+            #                iterable(y[subset_2_ind]))
+            res = Parallel(n_jobs=1, verbose=0)(
+                delayed(mproc_snr)(res_cube, self.fwhm, pc, xi, yi)
+                for xi, yi in zip(x[subset_2_ind], y[subset_2_ind])
+            )
             pcs.append(res)
         for i in range(len(pcs[0])):
             Bi = [sublist[i] for sublist in pcs]
@@ -331,7 +365,7 @@ class generate():
         # DATA AUGMENTATION =====================================================================
         # Compute averages of sequences
         mlar_ann_cminus, snr_ann_cminus = [],[]
-        for i in range(int(np.round(nseq_ann*self.da_avg_rate))):
+        for i in range(int(np.round(int(nseq_ann)*self.da_avg_rate))):
             ind_s1 = np.random.choice(len(mlar_s1),1)[0]
             ind_s2 = np.random.choice(len(mlar_s2),2, replace=False)
             mlar_ann_cminus.append(np.mean((mlar_s1[ind_s1], 
@@ -342,7 +376,7 @@ class generate():
                                            snr_s2[ind_s2[1]]), axis=0))
 
         # Compute rotations of sequences
-        for i in range(int(np.round(nseq_ann*self.da_rot_rate))):
+        for i in range(int(np.round(int(nseq_ann)*self.da_rot_rate))):
             ind = np.random.choice(len(mlar_ann_cminus), 1)[0]
             angle = np.random.choice(360, 1)[0]
             ang_rot  = angle*np.ones(len(mlar_ann_cminus[ind]))
@@ -353,7 +387,7 @@ class generate():
 
         # Compute shifts of sequences
         #l=[]
-        for i in range(int(np.round(nseq_ann*self.da_shf_rate))):
+        for i in range(int(np.round(int(nseq_ann)*self.da_shf_rate))):
             ind = np.random.choice(len(mlar_ann_cminus), 1)[0]
             sx, sy = np.random.uniform(low=-(self.fwhm/3), high=self.fwhm/3, size=2)
 
@@ -454,7 +488,7 @@ class generate():
             # Compute the variance factor
             self.variance_factor = np.round(variance_firstann/variance_ann,4)
             
-            # Generate C- class 
+            # Generate C- class ===================
             t_cminus = time.time()
             res_cm = self.cminus_ann(sep*self.fwhm)
             end = time.time()
@@ -465,8 +499,13 @@ class generate():
                                                             np.array(res_cm[1]).shape, 
                                                             proc_time)
                 print(msg)
+                idx = np.random.choice(np.arange(1, len(res_cm[0])), size=2, replace=False)
+                text= tuple(f'S/N={np.round(i,1)}' for i in res_cm[1][idx[0]])
+                plot_frames(tuple(res_cm[0][idx[0]]), label=text,  vmin=0, vmax=1, label_size=35)
+                text= tuple(f'S/N={np.round(i,1)}' for i in res_cm[1][idx[1]])
+                plot_frames(tuple(res_cm[0][idx[1]]), label=text,  vmin=0, vmax=1, label_size=35)
 
-            # Generate C+ class
+            # Generate C+ class ===================
             t_cplus = time.time()
 
             # Correct S/N range according to number of frames in the cube
@@ -485,15 +524,28 @@ class generate():
             else:
                 newrange = srange
 
+
+            # Correct S/N range according to the angular separation
+            if sep>10:
+                newrange = [newrange[0]+1, newrange[1]+1]
+                if sep>16:
+                    newrange = [newrange[0]+1, newrange[1]+1]
+
+
             res_cp = self.cplus_ann(sep*self.fwhm, snr_range = newrange, augmentation=True, 
                                     debug=self.debug)
             end = time.time()
             proc_time = np.round(int(end-t_cplus)/60, 2)
             if self.verbose:
-                msg = '\t C+: MLAR={} S/N={} Fluxes={}  S/N range={} t={} min.'.format(res_cp[0].shape, 
+                msg = '\t C+: MLAR={} S/N={} Fluxes={}  Corrected S/N range={} t={} min.'.format(res_cp[0].shape, 
                                                                 np.array(res_cp[1]).shape, 
                                                                 self.frange, newrange, proc_time)
                 print(msg)
+                idx = np.random.choice(np.arange(1, len(res_cp[0])), size=2, replace=False)
+                text= tuple(f'S/N={np.round(i,1)}' for i in res_cp[1][idx[0]])
+                plot_frames(tuple(res_cp[0][idx[0]]), label=text,  vmin=0, vmax=1, label_size=35)
+                text= tuple(f'S/N={np.round(i,1)}' for i in res_cp[1][idx[1]])
+                plot_frames(tuple(res_cp[0][idx[1]]), label=text,  vmin=0, vmax=1, label_size=35)
 
             self.contrast_fluxes.append(self.ini_flux)
             self.franges_regimes.append(self.frange)
@@ -543,6 +595,8 @@ class generate():
                 self.snr_cm.append(res_cm[1])
                 self.snr_cp.append(res_cp[1])
 
+                
+
 
         # Saving predicted fluxes for each regime.
         if self.save:
@@ -556,11 +610,13 @@ class generate():
             self.snr_cm  = np.concatenate(self.snr_cm)
             self.snr_cp  = np.concatenate(self.snr_cp)
 
+
+            print('mlar_cp antes de clean: ', str(np.array(self.mlar_cp).shape))
             # Clean C+ class
             idx_to_keep=[]
             removed=0
             for i in range(len(self.mlar_cp)):
-                if np.max(self.snr_cp[i])>5 and self.snr_cp[i][0]>1:
+                if np.max(self.snr_cp[i])>6 and self.snr_cp[i][0]>1:
                     idx_to_keep.append(i)
                 else:
                     removed+=1
@@ -572,6 +628,8 @@ class generate():
             idx = np.random.choice(len(self.mlar_cm),len(self.mlar_cp), replace=False)
             self.mlar_cm = self.mlar_cm[idx]
             self.snr_cm = self.snr_cm[idx]
+
+            print('mlar_cp despues de clean: ', str(np.array(self.mlar_cp).shape))
 
     
         end = time.time()

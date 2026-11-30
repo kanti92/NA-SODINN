@@ -4,9 +4,9 @@ import pandas as pd
 import vip_hci as vip
 import matplotlib.pyplot as plt
 from vip_hci.config.utils_conf import pool_map, iterable
+from joblib import Parallel, delayed
 from .utils import (compute_fwhm, mproc_compute_snr)
-import warnings
-warnings.filterwarnings("ignore")
+
 
 
 class estimate_fluxes:
@@ -102,8 +102,15 @@ class estimate_fluxes:
             fl_th_dis_ann.append([d,t,f])
 
         # Multiprocessing: Compute S/N values for all injections
-        res = pool_map(self.nproc, mproc_compute_snr, self.cube, self.psf, self.pa_rev, self.pxscale, 
-                        self.fwhm, self.pceval, iterable(fl_th_dis_ann), eval_mode)
+        # res = pool_map(self.nproc, mproc_compute_snr, self.cube, self.psf, self.pa_rev, self.pxscale, 
+        #                 self.fwhm, self.pceval, iterable(fl_th_dis_ann), eval_mode)
+        
+        res = Parallel(n_jobs=self.nproc, verbose=0)(
+            delayed(mproc_compute_snr)(self.cube, self.psf, self.pa_rev, self.pxscale,
+                                    self.fwhm, self.pceval, inj, eval_mode)
+            for inj in fl_th_dis_ann
+        )
+
         
         # Produce a different DataFrames with the results of this injection process
         self.table = pd.DataFrame(res, columns=['X','Y', 'Radius','Angle', 'Flux', 'SNR'])
@@ -235,9 +242,6 @@ class estimate_fluxes:
             The main routine. It executes the working flux of the class.
         '''
 
-        if self.verbose:
-            print('\t Estimating fluxes for injections...')
-
         # Compute initial range
         self.cx, self.cy = vip.var.frame_center(self.cube[0])
         mean,std,_,_ = vip.stats.cube_basic_stats(self.cube, region='annulus', radius=self.fwhm/2, 
@@ -269,10 +273,12 @@ class estimate_fluxes:
             if self.n>5 or self.m>4:
                 break
 
+
             if self.n ==0:
                 self.test_frange(sep, 3*self.ninj, plot=self.plot, eval_mode=self.eval_mode)
             else:
                 self.test_frange(sep, self.ninj, plot=self.plot, eval_mode=self.eval_mode)
+     
             
             self.rates.append(np.round(np.abs(self.rate),2))
             self.uprates.append(np.round(np.abs(self.rate_upper),2))
