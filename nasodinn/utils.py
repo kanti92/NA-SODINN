@@ -282,13 +282,18 @@ def newfolder(folder_name):
         shutil.rmtree(folder_name)
     except FileNotFoundError:
         pass
-    os.mkdir(folder_name)
-    os.makedirs(os.path.join(folder_name, "Models"), exist_ok=True)
-    os.makedirs(os.path.join(folder_name, "Injection_fluxes"), exist_ok=True)
-    os.makedirs(os.path.join(folder_name, "Detection_map"), exist_ok=True)
-    os.makedirs(os.path.join(folder_name, "Regimes"), exist_ok=True)
+    ensure_folders(folder_name)
     absolute_path = os.path.abspath(folder_name)
     print('The folder ' + str(absolute_path) + ' has been created.')
+
+
+def ensure_folders(folder_name):
+    """
+        Function for creating the output folder and its subfolders if they do
+        not exist. Nothing already there is removed.
+    """
+    for sub in ("Models", "Injection_fluxes", "Detection_map", "Regimes"):
+        os.makedirs(os.path.join(folder_name, sub), exist_ok=True)
 
 
 

@@ -174,7 +174,7 @@ class estimate_regimes:
 
     def resels_fullframe(self):
 
-        if self.minsep is not 1:
+        if self.minsep != 1:
             minsep = round(self.minsep*self.fwhm)
         else:
             minsep  = round(self.fwhm)
@@ -222,12 +222,12 @@ class estimate_regimes:
 
             hw=j
             if lw==hw:
-                if self.minsep is not 1:
+                if self.minsep != 1:
                     ann_name=str(lw+self.minsep-1)
                 else:
                     ann_name=str(lw)
             else:
-                if self.minsep is not 1:
+                if self.minsep != 1:
                     ann_name=str(lw+self.minsep-1)+'-'+str(hw+self.minsep-1)
                 else:
                     ann_name=str(lw)+'-'+str(hw)
@@ -307,7 +307,7 @@ class estimate_regimes:
         #plt.ylim(0,10000)
         #plt.yticks(ticks=[-1000,-100,-10,0,10])
         plt.xlim(0, len(self.rolling_annulus_labels)-1)
-        plt.xlabel('Rolling annulus ($\lambda/D$)', fontsize=22)
+        plt.xlabel(r'Rolling annulus ($\lambda/D$)', fontsize=22)
         plt.ylabel('Variance', fontsize=22)
         plt.legend(loc=1, fontsize=17)
 
@@ -322,7 +322,7 @@ class estimate_regimes:
         #plt.ylim(-10,10)
         plt.xlim(0, len(self.rolling_annulus_labels)-1)
         plt.yticks(ticks=[-10,-1,0,1, 10])
-        plt.xlabel('Rolling annulus ($\lambda/D$)', fontsize=22)
+        plt.xlabel(r'Rolling annulus ($\lambda/D$)', fontsize=22)
         plt.ylabel('Skewness', fontsize=22)
         plt.hlines(y=0.5, xmin=0, xmax=len(self.rolling_annulus_labels), color='k', linestyle=':', 
                    label='Bulmer (1979)')
@@ -343,7 +343,7 @@ class estimate_regimes:
         plt.ylim(-1,100)
         plt.xlim(0, len(self.rolling_annulus_labels)-1)
         plt.yticks(ticks=[-1,0,1,10, 100])
-        plt.xlabel('Rolling annulus ($\lambda/D$)', fontsize=22)
+        plt.xlabel(r'Rolling annulus ($\lambda/D$)', fontsize=22)
         plt.ylabel('Excess kurtosis', fontsize=22)
         plt.legend(loc=1, fontsize=17)
 
@@ -423,7 +423,7 @@ class estimate_regimes:
         for i in range(len(self.m)):
             plt.title('PCA-PMAP\nIteration='+str(i+1)+' '+ r'$\alpha$='+str(self.alpha), fontsize=10)
             plt.imshow(self.m[i], cmap='viridis', vmin = 0, vmax = 1)
-            plt.xlabel('Rolling annulus ($\lambda/D$)', fontsize=9)
+            plt.xlabel(r'Rolling annulus ($\lambda/D$)', fontsize=9)
             plt.ylabel('Principal component', fontsize=9)
             plt.gca().invert_yaxis()
             cbar =plt.colorbar(shrink=1, aspect=50, pad=0.009)
@@ -487,7 +487,7 @@ class estimate_regimes:
         plt.plot(self.rolling_annulus_labels,self.percent, zorder=1, color='b', linewidth=1.5, 
                  alpha=0.5, marker='o')
         plt.ylabel('PCA-space $H_{0}$ rejection rate (%)', fontsize=21)
-        plt.xlabel('Rolling annulus ($\lambda/D$)', fontsize=21)
+        plt.xlabel(r'Rolling annulus ($\lambda/D$)', fontsize=21)
         plt.hlines(y=50, xmin=0, xmax=len(self.rolling_annulus_labels), color='k', linestyle='--', 
                    linewidth=2, zorder=4, label='Threshold')
         plt.text(x=0.6, y=50+5, s='Speckle-dominated', zorder=5, size=12)

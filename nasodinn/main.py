@@ -13,7 +13,8 @@ from .trainer import train
 from .predictor import predict 
 from .contrast import contrast_curve
 from .thresholder import detection_threshold
-from .utils import compute_fwhm, newfolder, print_system_info, binary_maps, save_parameters_to_file
+from .utils import (compute_fwhm, newfolder, ensure_folders, print_system_info, binary_maps,
+                    save_parameters_to_file)
 import warnings
 from scipy.interpolate import interp1d
 warnings.filterwarnings("ignore")
@@ -295,6 +296,9 @@ class nasodinn:
         if self.foldername is not False:
             if not isinstance(foldername, str):
                 raise ValueError("Invalid foldername: It is not a string")
+            # The step-by-step routines write in these subfolders, so they must
+            # exist even when .run() (which starts from a clean folder) is not used
+            ensure_folders(self.foldername)
         else:
             pass
 
@@ -625,7 +629,7 @@ class nasodinn:
             plot_frames(detmaps,  pxscale=self.pxscale, ang_scale=True, top_colorbar=True, 
                         label=tuple(ls), rows=3, colorbar_label='S/N', show_center=True, 
                         label_color='k', cmap='viridis', 
-                        save=self.foldername+'/Detection_map/grid_snrmaps.png.', dpi=300)
+                        save=self.foldername+'/Detection_map/grid_snrmaps.png', dpi=300)
             
         
             # In case of detections, save them
