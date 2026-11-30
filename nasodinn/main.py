@@ -103,7 +103,7 @@ class nasodinn:
                  maxvar=0.95, nfr_seq=12, da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, 
                  niter=200, minsep=2, add_snr=True, min_aper_rollann=100, alpha=0.01, thr_range=(0.05,1,0.01),
                  thr_ninj_ann=20, foldername=False, h5file=False, fwhm=False, thr_cc=0.85, npix_eval=1, save_gif=False, 
-                 eval_mode='pca', completeness=0.9, n_fc=20, estimate_contrast=False, max_npeaks=4, 
+                 eval_mode='pca', completeness=0.9, n_fc=20, estimate_contrast=False, max_npeaks=4, apply_threshold=False,
                  imlib='opencv', interpolation='lanczos4', svd_mode='lapack', filename='Unknown',
                  targetname='Unknown', filter='Unknown', instrument='Unknown', obsdate='Unknown', 
                  verbose=False, nproc=8):
@@ -127,7 +127,15 @@ class nasodinn:
         elif np.isnan(pa).any():
             raise ValueError("Invalid pa: It contains NaN values")
         else:
-            self.pa   = pa
+            self.pa = pa
+            rotation = np.round(np.abs(self.pa[-1] - self.pa[0]),1)
+            if rotation<10:
+                self.drot=(0.001, 0.1)
+            elif rotation<30:
+                self.drot=(0.1, 0.5)
+            else:
+                self.drot=(0.1, 1)
+
 
         # Checking normalized PSF
         if not isinstance(psfn, np.ndarray):
@@ -326,6 +334,7 @@ class nasodinn:
         self.verbose        = verbose
         self.thr_range      = thr_range
         self.thr_ninj_ann   = thr_ninj_ann
+        self.apply_threshold = apply_threshold
      
 
         if self.verbose:
@@ -337,14 +346,14 @@ class nasodinn:
             self.estimate = estimate_regimes(self.cube, self.pa, self.psfn, self.pc_range, 
                                              self.maxvar, self.nfr_seq, self.min_aper_rollann, 
                                              self.alpha, self.niter, self.gif, self.foldername, 
-                                             self.fwhm, self.minsep, self.verbose, self.nproc)
+                                             self.fwhm, self.minsep,self.drot, self.verbose, self.nproc)
             
         else:
             self.estimate = estimate_regimes(self.cube, self.pa, self.psfn, self.pc_range, 
                                              self.maxvar, self.nfr_seq, self.min_aper_rollann, 
                                              self.alpha, self.niter, self.gif, 
                                              self.foldername+'/Regimes', self.fwhm, self.minsep, 
-                                             self.verbose, self.nproc)
+                                             self.drot, self.verbose, self.nproc)
             
         self.estimate.run()
         
@@ -372,6 +381,9 @@ class nasodinn:
             print('Patch size has been changed to '+str(self.generate.mlar_cp.shape[2]))
     
 
+
+
+
     def train_model(self):
         if self.foldername is False:
             self.train = train(self.pc_range, self.patch_size, self.train_size, self.max_epochs, 
@@ -395,34 +407,49 @@ class nasodinn:
                                    self.generate.snr_cp, self.generate.snr_cm, self.verbose)
         self.train.run()
         self.model = self.train.model
-    
+
+       
+
+
+
 
     def predict_detmap(self):
         self.predict = predict(self.cube, self.pa, self.psfn, self.pxscale, self.regime, 
                                self.patch_size, self.pc_range, self.model, self.foldername, 
-                               self.maxvar, self.nfr_seq, self.add_snr, self.fwhm, self.nproc, 
+                               self.maxvar, self.nfr_seq, self.generate.franges_regimes, 
+                               self.add_snr, self.fwhm, self.nproc,
+                               self.apply_threshold, self.thr_range, self.thr_ninj_ann, 
                                self.verbose)
         self.predict.run()
         self.detmap = self.predict.detmap
-    
 
-    def threshold_detmap(self):
+   
+            
+
+        
+
+    def threshold_detmap(self, regime):
 
         self.threshold = detection_threshold(self.cube, self.pa, self.psfn, self.pxscale, 
-                                             self.regime, self.patch_size, self.pc_range, 
-                                             self.model, self.generate.franges_regimes, 
+                                             regime, self.patch_size, self.pc_range, 
+                                             self.model, self.detmap, self.franges, 
                                              self.foldername, self.maxvar, self.nfr_seq, 
                                              self.npix_eval, self.thr_range, self.thr_ninj_ann, 
                                              self.add_snr, self.fwhm, 
                                              self.nproc, self.verbose)
         self.threshold.run()
+        self.thresholded_map = self.threshold.thresholded_map
+
+
+
 
 
     def compute_contrast_curve(self):
+      
         self.contrast = contrast_curve(self.cube, (-1)*self.pa, self.psf, self.psfn, self.model, 
-                                       self.ini_flux , self.regime, self.fwhm, self.pxscale, 
+                                       self.ini_flux , self.common_annulus_regime, self.fwhm, self.pxscale, 
                                        self.detmap, self.patch_size, self.maxvar, self.nfr_seq, 
-                                       self.pc_range, self.completeness, self.n_fc, self.thr_cc, 
+                                       self.pc_range, self.completeness, self.n_fc, self.opt_thr, 
                                        self.foldername, self.nproc)
         self.contrast.run()
     
@@ -481,90 +508,222 @@ class nasodinn:
     
         # Train a detection model per regime
         self.separated_maps=[]
+        self.separated_thrmaps_f1=[]
+        self.separated_thrmaps_fdr=[]
         self.trained_models=[]
         self.ini_fluxes_contrast=[]
+        self.franges=[]
+        self.f1=[]
+        self.detections_mlar_data=[]
+        self.detections_snr_data=[]
+        self.detections_xy_data=[]
+        self.opt_thr=[]
         for self.regime in self.estimate.regimes:
 
-            self.generate_training()
+            # Generate training set
+            self.generate_training(debug=True)
             self.ini_fluxes_contrast.append(self.generate.contrast_fluxes)
+            self.franges.append(self.generate.franges_regimes)
 
+            # Train model
             self.train_model()
             self.trained_models.append(self.model)
             
+            # Predict detmap and thrmap (annulus)
             self.predict_detmap()
-            vip.fits.write_fits(self.foldername+'/Detection_map/detmap_regime_'+str(self.regime[0])+'-'+str(self.regime[1])+'.fits', self.predict.detmap)
             self.separated_maps.append(self.predict.detmap)
+            self.separated_thrmaps_f1.append(self.predict.thrmap_f1)
+            self.separated_thrmaps_fdr.append(self.predict.thrmap_fdr)
 
-            self.threshold_detmap()
+            self.f1.append(self.predict.f1_curves)
 
-            
+            self.detections_mlar_data.append(self.predict.detections_mlar)
+            self.detections_snr_data.append(self.predict.detections_snr)
+            self.detections_xy_data.append(self.predict.detections_xy)
 
+            self.opt_thr.append(self.predict.optimal_threshold_list)
+
+        # Accumulate maps in just one
         self.detmap = sum(self.separated_maps)
-        
+        self.thrmap_f1 = sum(self.separated_thrmaps_f1)
+        self.thrmap_fdr = sum(self.separated_thrmaps_fdr)
+
+ 
         # Mask IWA 
         self.detmap_masked = vip.var.mask_circle(self.detmap, radius=self.detmap.shape[0]/2, 
                                                  fillwith=np.nan, mode='out')
-        self.detmap_masked = vip.var.mask_circle(self.detmap_masked, radius=self.minsep*self.fwhm, 
+        self.detmap_masked = vip.var.mask_circle(self.detmap_masked, radius=self.minsep*self.fwhm-1, 
                                                  fillwith=np.nan, mode='in')
+        self.thrmap_masked = vip.var.mask_circle(self.thrmap_f1, radius=self.thrmap_f1.shape[0]/2, 
+                                                 fillwith=np.nan, mode='out')
+        self.thrmap_masked = vip.var.mask_circle(self.thrmap_masked, radius=self.minsep*self.fwhm-1, 
+                                                 fillwith=np.nan, mode='in')
+    
 
-        # Save final detection map
+        # Save results 
         if self.foldername:
             vip.fits.write_fits(self.foldername+'/Detection_map/detmap.fits', self.detmap)
+            print('Detection map FITS saved!')
+            vip.fits.write_fits(self.foldername+'/Detection_map/thrmap_f1.fits', self.thrmap_f1)
+            print('Threshold F1 map FITS saved!')
+            vip.fits.write_fits(self.foldername+'/Detection_map/thrmap_fdr.fits', self.thrmap_fdr)
+            print('Threshold FDR map FITS saved!')
+    
+
             centre = (self.detmap.shape[1]/2,self.detmap.shape[1]/2)
-            plot_frames(self.detmap_masked, cmap='ds9cool', vmin=0, vmax=1, top_colorbar=True, 
+            plot_frames(self.detmap_masked, cmap='viridis', vmin=0, vmax=1, top_colorbar=True, 
                         colorbar_label='Exoplanet detection confidence', colorbar_label_size=11, 
                         pxscale=self.pxscale,colorbar_ticksize=10, show_center=True, 
                         ang_legend=False, ang_scale=True, transparent=False, 
                         label='NA-SODINN\ndetection map', label_pad=10, 
                         label_size=10, dpi=300, 
                         save=self.foldername+'/Detection_map/detmap.png')
-            plot_frames(self.detmap, grid=True, show_center=True, dpi=300, vmin=0, vmax=1, 
-                        cmap='ds9cool', save=self.foldername+'/Detection_map/detmap_grid.png')
+            print('Detection map PNG saved!')
             
-            binmap1, l1, xy1 = binary_maps(self.detmap_masked, 0.5)
-            binmap2, l2, xy2 = binary_maps(self.detmap_masked, 0.7)
-            binmap3, l3, xy3 = binary_maps(self.detmap_masked, 0.9)
-            binmap4, l4, xy4 = binary_maps(self.detmap_masked, 0.99)
+            plot_frames(self.thrmap_masked, cmap='gray', vmin=0, vmax=1, top_colorbar=True, 
+                        colorbar_label='Exoplanet detection confidence', colorbar_label_size=11, 
+                        pxscale=self.pxscale,colorbar_ticksize=10, show_center=True, colorbar=False,
+                        ang_legend=False, ang_scale=True, transparent=False,
+                        label='NA-SODINN\nthreshold F1 map', label_pad=10, 
+                        label_size=10, dpi=300, 
+                        save=self.foldername+'/Detection_map/thrmap_f1.png')
+            print('Threshold F1 map PNG saved!')
 
-            plot_frames((binmap1, binmap2, binmap3, binmap4), colorbar=False, cmap='ds9cool', 
-                        show_center=True, ang_scale=True, label=(l1,l2,l3,l4), au_legend=True, 
-                        pxscale=self.pxscale, label_size=13, horsp=0.01, 
-                        save=self.foldername+'/Detection_map/binary_maps.png')
+            
+            np.save(self.foldername+'/Detection_map/f1_curves.npy', np.concatenate(self.f1))
+            print('F1 curves NPY saved!')
 
+            np.save(self.foldername+'/Detection_map/opt_thresholds.npy', np.concatenate(self.opt_thr))
+            print('Optimal thresholds NPY saved!')
+
+
+
+            # Compute annular PCA snrmaps and save them in the folder
+            print('Computing annular-PCA frames')
+            frames = vip.psfsub.pca_annular(self.cube, self.pa, radius_int=round(self.fwhm/2), 
+                                            delta_rot=self.drot,fwhm=self.fwhm, asize=self.fwhm, 
+                                            ncomp=[4,6,8,10,12,14,16,18,20, 25, 30, 35], 
+                                            imlib='opencv', interpolation='lanczos4', 
+                                            verbose=False, nproc=5)
+
+            ls = ['4 PCs', '6 PCs', '8 PCs',
+                '10 PCs', '12 PCs', '14 PCs',
+                '16 PCs', '18 PCs', '20 PCs',
+                '25 PCs', '30 PCs', '35 PCs']
+
+            detmaps=[]
+            for i, frame in enumerate(frames):
+                print('Computing SNRMAPS: '+str(ls[i]))
+                snrmap = vip.metrics.snrmap(frame, self.fwhm, verbose=False)
+                snrmap = vip.var.mask_circle(snrmap, radius=(frame.shape[0]/2)-1, 
+                                            fillwith=np.nan, mode='out')
+                snrmap = vip.var.mask_circle(snrmap, radius=self.minsep*self.fwhm-1, 
+                                            fillwith=np.nan, mode='in')
+                detmaps.append(snrmap)
+
+            np.save(self.foldername+'/Detection_map/snrmaps.npy', np.array(detmaps))
+            plot_frames(detmaps,  pxscale=self.pxscale, ang_scale=True, top_colorbar=True, 
+                        label=tuple(ls), rows=3, colorbar_label='S/N', show_center=True, 
+                        label_color='k', cmap='viridis', 
+                        save=self.foldername+'/Detection_map/grid_snrmaps.png.', dpi=300)
+            
+        
+            # In case of detections, save them
+             
+            # Clean empty sublists
+            self.detections_mlar_data = [sublist for sublist in self.detections_mlar_data if sublist]
+            self.detections_snr_data = [sublist for sublist in self.detections_snr_data if sublist]
+            self.detections_xy_data = [sublist for sublist in self.detections_xy_data if sublist]
+
+            if len(self.detections_mlar_data)>0:
+
+                
+                self.detections_mlar_data = np.concatenate(self.detections_mlar_data)
+                
+                self.detections_snr_data = np.concatenate(self.detections_snr_data)
+                
+                self.detections_xy_data = np.concatenate(self.detections_xy_data)
+
+                np.save(self.foldername+'/Detection_map/detections_mlar.npy', 
+                        self.detections_mlar_data)
+                np.save(self.foldername+'/Detection_map/detections_snr.npy', 
+                        self.detections_snr_data)
+                np.save(self.foldername+'/Detection_map/detections_xy.npy', 
+                        self.detections_xy_data)
+
+
+                #for i in range(len(self.detections_mlar_data)):
+                #    lab =tuple([f"S/N: {snr:.2f}\nPCs: {pc}" for snr, pc in zip(self.detections_snr_data[i], 
+                #                                                  self.generate.pclist)])
+                #    plot_frames(self.detections_mlar_data[i], vmin=0, vmax=1, label=lab, 
+                #                axis=False, top_colorbar=True, label_size=25, colorbar=False, 
+                #                cmap='viridis',horsp=0.15, dpi=300,
+                #                save=self.foldername+'/Detection_map/detection_'+str(i+1)+'.png')
+
+
+        # Compute completeness curve
         if self.estimate_contrast:  
+            print("")
 
             annulus = np.concatenate(self.estimate.regimes)
-            self.annulus_lambdaOverD = np.sort(annulus)
+           
+            k = max(2, round(len(annulus) * 50 / 100))
+            indices = [round(i * (len(annulus) - 1) / (k - 1)) for i in range(k)]
+
+            self.reduced_annulus = [annulus[i] for i in indices]
+        
+            self.annulus_lambdaOverD = np.sort(self.reduced_annulus)
+
             self.annulus_pixels = self.annulus_lambdaOverD*self.fwhm 
+
             self.annulus_mas = self.annulus_pixels*self.pxscale*1000
+
+
             np.save(self.foldername+'/Detection_map/annulus_mas.npy', self.annulus_mas)
-            np.save(self.foldername+'/Detection_map/plot_annulus_lambdaOverD.npy', self.annulus_lambdaOverD)
+            np.save(self.foldername+'/Detection_map/annulus_lambdaOverD.npy', self.annulus_lambdaOverD)
+
+
+            print('All Annulus: ', str(annulus))
+            print('Reduced annulus: ', str(self.reduced_annulus))
+
+            
 
             self.contrast_curve=[]
+            print('Computing contrast curves')
             for i in range(len(self.estimate.regimes)):
                 self.model = self.trained_models[i]
                 self.regime = self.estimate.regimes[i]
-                self.ini_flux = self.ini_fluxes_contrast[i]
+                self.fluxes_regime = np.array(self.ini_fluxes_contrast[i])
+                self.optthr_regime = np.array(self.opt_thr[i])
+                
+                self.common_annulus_regime = [elem for _, elem in enumerate(self.regime) if elem in self.reduced_annulus]
+                self.common_index_regime = [j for j, elem in enumerate(self.regime) if elem in self.reduced_annulus]
+                print('Common annulus: ', str(self.common_annulus_regime))
+                print('Common index: ', str(self.common_index_regime))
+
+
+                self.ini_flux = self.fluxes_regime[self.common_index_regime]
+                print('Initial fluxes: ', str(self.ini_fluxes_contrast))
+                print('Selected flux: ', str(self.ini_flux))
+
+                self.optthr = self.optthr_regime[self.common_index_regime]
+                print('Initial thresholds: ', str(self.opt_thr))
+                print('Selected thresholds: ', str(self.optthr))
+
                 self.compute_contrast_curve()
                 self.contrast_curve.append(self.contrast.ccurve)
                 
 
             self.contrast_curve = np.concatenate(self.contrast_curve)
+            np.save(self.foldername+'/Detection_map/computed_contrasts.npy', self.contrast_curve)
 
-            f = interp1d(self.annulus_mas, self.contrast_curve, kind='cubic')
-            x_new = np.linspace(self.annulus_mas[0], self.annulus_mas[-1], 500)
-            y_new = f(x_new)
-
-            np.save(self.foldername+'/Detection_map/contrasts.npy', y_new)
-            np.save(self.foldername+'/Detection_map/angseps_mas.npy', x_new)
-
-            #plt.scatter(annulus, algo.contrast_curve)
-            plt.plot(x_new, y_new)
-            plt.yscale('log')
-            plt.yticks([10e-2, 10e-3, 10e-4, 10e-5, 10e-6, 10e-7, 10e-8])
-            plt.ylabel('95% completeness contrast')
-            plt.xlabel('Angular separation (mas)')
-            plt.xlim(self.annulus_mas[0], self.annulus_mas[-1])
-            plt.grid(alpha=0.2)
-            plt.savefig(self.foldername+'/Detection_map/contrast_curve.png', dpi=300)
+            #plt.scatter(self.reduced_annulus, self.contrast_curve)
+            #plt.plot(x_new, y_new)
+            #plt.yscale('log')
+            #plt.yticks([10e-2, 10e-3, 10e-4, 10e-5, 10e-6, 10e-7, 10e-8])
+            #plt.ylabel('95% completeness contrast')
+            #plt.xlabel('Angular separation (mas)')
+            #plt.xlim(self.annulus_mas[0], self.annulus_mas[-1])
+            #plt.grid(alpha=0.2)
+            #plt.savefig(self.foldername+'/Detection_map/contrast_curve.png', dpi=300)
 

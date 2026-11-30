@@ -23,8 +23,9 @@ import shutil
 from vip_hci.config.utils_conf import pool_map, iterable
 import psutil
 import tensorflow as tf
+import matplotlib.pyplot as plt 
 from photutils.segmentation import detect_sources
-from photutils import find_peaks
+from photutils.detection import find_peaks  
 from skimage.draw import disk
 import h5py
 from tensorflow.keras.models import load_model
@@ -53,6 +54,11 @@ def mproc_rescube(cube,pa, fwhm, sep, pc):
 
 
 def mproc_crop(res_cube, psize, x, y):
+    ny, nx = res_cube.shape[-2], res_cube.shape[-1]
+    half = psize // 2
+    if (x - half) < 0 or (x + half) >= nx or \
+       (y - half) < 0 or (y + half) >= ny:
+        return np.zeros((res_cube.shape[0], psize, psize))
     return vip.preproc.cube_crop_frames(res_cube, size=psize, 
                                         xy=(x,y), verbose=False)
 
@@ -70,22 +76,20 @@ def get_snr(frame, y, x, fwhm):
 
 
 def mproc_crop_rescube(res_cube, fwhm, pclist, psize, x, y):
-    '''
-        Function used only for multiprocessing. It is used for
-        cropping MLAR patches from residual cube of processed frames.
-    '''
-    
+    ny, nx = res_cube.shape[-2], res_cube.shape[-1]
+    half = psize // 2
+    if (x - half) < 0 or (x + half) >= nx or \
+       (y - half) < 0 or (y + half) >= ny:
+        return [np.zeros((res_cube.shape[0], psize, psize)), 
+                np.zeros(len(pclist))]
     mlar_seq = vip.preproc.cube_crop_frames(res_cube, size=psize, xy=(x,y), 
                                             verbose=False)
-
     snr_curve = []
     for pc in range(len(pclist)):
-        #snr = get_snr(res_cube[pc], y, x, fwhm, rad_aperture=fwhm/2)
         snr = vip.metrics.snr(res_cube[pc], (x, y), fwhm, plot=False, 
                               verbose=False, exclude_negative_lobes=False, 
                               full_output=False)
         snr_curve.append(snr) 
-
     return [np.array(mlar_seq), np.array(snr_curve)]
 
 
@@ -141,7 +145,7 @@ def mproc_compute_rescube_injection(cube, pa, psf, pxscale, fwhm, pclist, rad,
         with annular PCA after injecting companions
     '''
     
-    d, th = vip.var.cart_to_pol(x, y, cx, cy, astro_convention=False)
+    d, th = vip.var.cart_to_pol(x, y, cx=cx, cy=cy, astro_convention=False)
     
     flux  = np.random.uniform(flux_range[0],flux_range[1],1)[0]
 
@@ -160,13 +164,13 @@ def mproc_compute_rescube_injection(cube, pa, psf, pxscale, fwhm, pclist, rad,
     return res_cube
 
 
-def mproc_compute_rescube(cube, pa, fwhm, pc):
+def mproc_compute_rescube(cube, pa, fwhm, pc, drot):
     """
         Function used only for multiprocessing. It is used to 
         generate the residual cube of ADI-PCA post-processed 
         frames.
     """
-    frame = vip.psfsub.pca_annular(cube, pa, radius_int=round(fwhm/2), 
+    frame = vip.psfsub.pca_annular(cube, pa, radius_int=round(fwhm/2), delta_rot=drot,
                                             fwhm=fwhm, asize=fwhm, ncomp=pc, 
                                             imlib='opencv', interpolation='lanczos4', 
                                             verbose=False, nproc=1)

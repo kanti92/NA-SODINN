@@ -4,6 +4,7 @@ import pandas as pd
 import vip_hci as vip
 import matplotlib.pyplot as plt
 from vip_hci.config.utils_conf import pool_map, iterable
+from joblib import Parallel, delayed
 import scipy
 from .utils import normality_test, mproc_compute_rescube, compute_fwhm, pca_space
 import os
@@ -71,8 +72,8 @@ class estimate_regimes:
 
 
     def __init__(self, cube, pa, psf, pc_range,variance=0.95, nframes=12, min_aper_rollann=100, 
-                 alpha=0.05, niter=150, gif=False, save=False, fwhm=False, minsep=1, verbose=True, 
-                 nproc=1):
+                 alpha=0.05, niter=150, gif=False, save=False, fwhm=False, minsep=1, drot=(0.1, 1), 
+                 verbose=True, nproc=1):
         
         self.cube = cube
         self.pa = pa
@@ -92,6 +93,7 @@ class estimate_regimes:
         self.variance    = variance
         self.nfr_seq     = nframes
         self.verbose= verbose
+        self.drot=drot
 
 
     
@@ -103,19 +105,22 @@ class estimate_regimes:
                                     round(self.cube[0].shape[0]/2)-self.fwhm, 
                                     self.variance, self.nfr_seq)
             
-
+        '''
         newvar = np.copy(self.variance)
         while len(self.pclist)<self.nfr_seq: 
             newvar = newvar+0.002
             self.pclist = pca_space(self.cube, 
                                     round(self.minsep*self.fwhm), 
                                     round(self.cube[0].shape[0]/2)-self.fwhm, 
-                                    newvar, self.nfr_seq)
+                                    newvar, self.nfr_seq)'
+        '''
         
 
 
 
     def resels_annulus(self, sens='clock', plot=True):
+
+        
 
         px, py = self.xy
         cy, cx = vip.var.frame_center(self.frame)
@@ -238,6 +243,7 @@ class estimate_regimes:
         
 
     def plot_moments(self):
+
 
         plt.figure(figsize=(25,7), facecolor='white')
 
@@ -603,8 +609,16 @@ class estimate_regimes:
 
             print('List of PCs = ', self.pclist)
 
-        self.rescube = pool_map(self.nproc, mproc_compute_rescube,self.cube, self.pa_rev, 
-                                self.fwhm, iterable(self.pclist))
+
+
+        # self.rescube = pool_map(self.nproc, mproc_compute_rescube,self.cube, self.pa_rev, 
+        #                         self.fwhm, iterable(self.pclist), self.drot, verbose=True)
+        
+        self.rescube = Parallel(n_jobs=self.nproc, verbose=0)(
+            delayed(mproc_compute_rescube)(self.cube, self.pa_rev, self.fwhm, pc, self.drot)
+            for pc in self.pclist
+        )
+ 
         
         self.plot_moments()
         self.compute_pcapmap(gif=self.gif)
