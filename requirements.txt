@@ -13,4 +13,4 @@ nestle
 photutils
 pillow
 statsmodels
-vip_hci
+vip_hcijoblib
