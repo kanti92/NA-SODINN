@@ -11,16 +11,23 @@ import matplotlib.pyplot as plt
 import vip_hci as vip
 from hciplot import plot_frames
 from vip_hci.config.utils_conf import pool_map, iterable
+from joblib import Parallel, delayed
 from .utils import (compute_fwhm, mproc_crop_rescube, mproc_snr, 
                     mproc_crop, normalize, plot_random_sequences, mproc_compute_rescube_injection, 
                     pca_space)
+import warnings
+warnings.simplefilter("ignore")
+warnings.filterwarnings("ignore", module="photutils.segmentation")
+warnings.filterwarnings("ignore", category=UserWarning)  # Ignora UserWarnings
+warnings.filterwarnings("ignore", category=RuntimeWarning)  # Ignora RuntimeWarnings
+warnings.filterwarnings("ignore", category=FutureWarning)  # Ignora FutureWarnings
 
 
 class detection_threshold:
 
-    def __init__(self, cube, pa, psf, pxscale, regime, patch_size, pc_range, model, 
+    def __init__(self, cube, pa, psf, pxscale, regime, patch_size, pc_range, model, detmap,
                  fluxes, foldername, maxvar, nfr_seq, npix_eval=1, thr_range=(0.05,1,0.01),
-                 thr_ninj_ann=20, add_snr=True, fwhm=False,nproc=2, verbose=True):
+                 thr_ninj_ann=20, add_snr=True, fwhm=False,nproc=6, verbose=True):
         
         
         self.model      = model
@@ -46,6 +53,7 @@ class detection_threshold:
         self.verbose    = verbose
         self.list_thr   = np.arange(thr_range[0],thr_range[1],thr_range[2])
         self.thr_ninj_ann = thr_ninj_ann
+        self.detmap     = detmap
 
         if pc_range:
             self.pclist = np.arange(pc_range[0], pc_range[1], pc_range[2])
@@ -60,7 +68,7 @@ class detection_threshold:
                                         self.regime[0]*self.fwhm, 
                                         (self.regime[0]+1)*self.fwhm, 
                                         self.variance, self.nfr_seq)        
-
+        '''
         newvar = np.copy(self.variance)
         while len(self.pclist)<self.nfr_seq: 
             newvar = newvar+0.002
@@ -68,6 +76,7 @@ class detection_threshold:
                                     self.regime[0]*self.fwhm, 
                                     self.regime[-1]*self.fwhm, 
                                     newvar, self.nfr_seq)
+        '''
             
         print('pclist = ', self.pclist)
 
@@ -99,24 +108,29 @@ class detection_threshold:
 
         self.cube_free = np.copy(self.cube)
 
-        frame = vip.psfsub.pca_annular(self.cube_free, self.pa, radius_int=0, fwhm=self.fwhm, 
-                                       asize=self.fwhm, n_segments=1, ncomp=7, verbose=False, 
-                                       nproc=self.nproc)
+        try:
+            frame = vip.psfsub.pca_annular(self.cube_free, self.pa, radius_int=0, fwhm=self.fwhm, 
+                                        asize=self.fwhm, n_segments=1, ncomp=7, verbose=False, 
+                                        nproc=self.nproc)
+        except RuntimeError as e:
+            frame = vip.psfsub.pca_annular(self.cube_free, self.pa, radius_int=0, fwhm=self.fwhm, 
+                                        asize=self.fwhm, n_segments=1, ncomp=7, verbose=False, delta_rot=0.05, 
+                                        nproc=self.nproc)
         
-        yy, xx = vip.metrics.detection(frame,fwhm=self.fwhm, psf=self.psf, debug=False, mode='log', 
+        yy, xx = vip.metrics.detection(frame,fwhm=self.fwhm, psf=self.psf, debug=False, mode='lpeaks', 
                                        bkg_sigma=5, matched_filter=False, verbose=False, plot=False)
         
-        cx,cy = vip.var.frame_center(self.cube_free[0])
+        self.cx, self.cy = vip.var.frame_center(self.cube_free[0])
 
         print('Planets detected: ', str(len(yy)))
 
 
-        if yy is not 0:
+        if isinstance(yy, np.ndarray):
 
             for xp,yp in zip(xx,yy):
 
                 print('\tRemoving planet at (x,y)=(',str(xp)+', '+str(yp)+')')
-                r, _ = vip.var.cart_to_pol(x=xp, y=yp, cx=cx, cy=cy)
+                r, _ = vip.var.cart_to_pol(x=xp, y=yp, cx=self.cx, cy=self.cy)
 
                 # Compute maximum PC we can extract from the data
                 svd = vip.psfsub.SVDecomposer(self.cube_free, mode='annular', inrad=r-1.5*self.fwhm, 
@@ -128,14 +142,14 @@ class detection_threshold:
                 res = vip.psfsub.pca_grid(self.cube_free, self.pa, fwhm=self.fwhm, 
                                           range_pcs=(1,maxpc,1), source_xy=(xp, yp), 
                                           mode='annular', annulus_width=3*self.fwhm, imlib='opencv', 
-                                          full_output=True, plot=False, verbose=False)
+                                          interpolation='bilinear', full_output=True, plot=False, verbose=False)
                 _, _, _, pc_opt = res
                 
                 # Estimate astrometry and photometry of the companion using optimal PC
                 rad, theta, flux = vip.fm.firstguess(self.cube_free, self.pa, self.psf, ncomp=pc_opt, 
                                                     planets_xy_coord=[(xp,yp)], fwhm=self.fwhm, 
                                                     f_range=None, annulus_width=3*self.fwhm, 
-                                                    aperture_radius=2, imlib='opencv', simplex=True, 
+                                                    aperture_radius=2, imlib='opencv', interpolation='bilinear', simplex=True, 
                                                     plot=False, verbose=False, save=False)
                 
                 coordinates = [rad[0], theta[0], flux[0]]
@@ -145,9 +159,14 @@ class detection_threshold:
                                                          self.psf, imlib='opencv')
                 
             # Compute again PCA residual frame for comparison
-            frame_free = vip.psfsub.pca_annular(self.cube_free, self.pa, radius_int=0, 
-                                                fwhm=self.fwhm, asize=self.fwhm, n_segments=1, 
-                                                ncomp=pc_opt, verbose=False, nproc=self.nproc)
+            try:
+                frame_free = vip.psfsub.pca_annular(self.cube_free, self.pa, radius_int=0, 
+                                                    fwhm=self.fwhm, asize=self.fwhm, n_segments=1, 
+                                                    ncomp=7, verbose=False, nproc=self.nproc)
+            except RuntimeError as e:
+                frame_free = vip.psfsub.pca_annular(self.cube_free, self.pa, radius_int=0, fwhm=self.fwhm, 
+                                            asize=self.fwhm, n_segments=1, ncomp=7, verbose=False, delta_rot=0.05, 
+                                            nproc=self.nproc)
 
             if plot:
                 plot_frames((frame, frame_free), colorbar_label='Flux (ADU)',
@@ -158,14 +177,23 @@ class detection_threshold:
 
 
 
-
     def f1_analysis(self, plot=False):
+
+        self.cx, self.cy = vip.var.frame_center(self.cube[0])
+        self.thresholded_map = np.copy(self.detmap)
 
         self.f1s_curves_regime=[]
         self.opt_thr_annulus=[]
+        self.scores_regime=[]
+        self.injection_fluxes_regime=[]
+        self.scores_injections_regime=[]
+
+        print('REgime= ', str(self.regime))
         for i in range(len(self.regime)): 
 
+            print('Annulus: ', str(self.regime[i]))
             sep = self.regime[i]
+            print('Flux range: ', str(self.franges[i]))
             frange = self.franges[i]
             
             theta = np.random.choice(359,self.thr_ninj_ann)
@@ -174,23 +202,29 @@ class detection_threshold:
             flux  = np.random.choice(np.arange(frange[0],frange[1],0.03),self.thr_ninj_ann)
 
             self.f1s_annulus=[]
+            self.scores_ann=[]
+            self.injection_fluxes=[]
+            self.scores_injections=[]
+            print('Start injections:')
             for t, r, f in zip(theta, rad, flux):
 
-                detmap = np.zeros_like(self.cube_free[0])
+                self.injection_fluxes.append(f)
+
+                detmap = np.zeros_like(self.cube[0])
 
                 print('(sep, theta, rad, flux) = ', (sep, t,r,f))
-                cubefc, yx_fc = vip.fm.cube_inject_companions(self.cube_free, self.psf, self.pa, 
+                cubefc, yx_fc = vip.fm.cube_inject_companions(self.cube, self.psf, self.pa*(-1), 
                                                               flevel=f, rad_dists=r, 
                                                               plsc=self.pxscale, theta=t, 
-                                                              n_branches=3, verbose=False, 
+                                                              n_branches=1, verbose=False, 
                                                               full_output=True)
-                xy_inj = [(y, x) for (x, y) in yx_fc]
+                xy_inj = [(y, x) for (x, y) in yx_fc][0]
 
 
                 # Compute annular-PCA residual cube 
                 res_cube=[]
                 for pc in self.pclist:
-                    ann  = vip.psfsub.pca_annulus(cubefc, self.pa, pc, annulus_width=3*self.fwhm, 
+                    ann  = vip.psfsub.pca_annulus(cubefc, self.pa*(-1), pc, annulus_width=3*self.fwhm, 
                                                   r_guess=r, imlib='opencv', 
                                                   interpolation='lanczos4', nproc=7)
                     res_cube.append(ann)
@@ -202,15 +236,23 @@ class detection_threshold:
                                                             width=self.fwhm, nsegm=1, mode='ind')[0]
                 
                 # Compute MLAR sequences by cropping square patches
-                mlar_inf = pool_map(1, mproc_crop, res_cube, self.patch_size, 
-                                    iterable(x_inf), iterable(y_inf))
+                # mlar_inf = pool_map(1, mproc_crop, res_cube, self.patch_size, 
+                #                     iterable(x_inf), iterable(y_inf))
+                mlar_inf = Parallel(n_jobs=1)(
+                    delayed(mproc_crop)(res_cube, self.patch_size, xi, yi)
+                    for xi, yi in zip(x_inf, y_inf)
+                )
                 
                 # Compute S/N curves by computing the S/N
                 pcs=[]
                 snr_inf =[]
                 for pc in range(len(self.pclist)):
-                    res = pool_map(1, mproc_snr, res_cube, self.fwhm, pc, iterable(x_inf), 
-                                   iterable(y_inf))
+                    # res = pool_map(1, mproc_snr, res_cube, self.fwhm, pc, iterable(x_inf), 
+                    #                iterable(y_inf))
+                    res = Parallel(n_jobs=1)(
+                        delayed(mproc_snr)(res_cube, self.fwhm, pc, xi, yi)
+                        for xi, yi in zip(x_inf, y_inf)
+                    )
                     pcs.append(res)
                 for i in range(len(pcs[0])):
                     Bi = [sublist[i] for sublist in pcs]
@@ -230,14 +272,21 @@ class detection_threshold:
 
                 # Predict class for all generated data
                 scores = self.model.predict([mlar_inf, snr_inf], verbose=False)
+                
                 scores = np.array(scores).flatten()
+                self.scores_ann.append(scores)
 
+                print(xy_inj)
+                
                 # Fill the map with inference values
                 for i in range(len(scores)):
                     x = x_inf[i]
                     y = y_inf[i]
                     detmap[y][x] = scores[i]
+                    if x==int(xy_inj[0]) and y==int(xy_inj[1]):
+                        self.scores_injections.append(scores[i])
             
+                
                 plot_frames(detmap, circle=tuple(xy_inj), circle_radius=self.fwhm)
 
                 detections, fps, binmaps = vip.metrics.compute_binary_map(detmap, self.list_thr, 
@@ -246,35 +295,76 @@ class detection_threshold:
                                                                           overlap_threshold=0.1,
                                                                           max_blob_fact=2,
                                                                           plot=False, debug=False)
+                
 
-                self.tps = np.array([min(item, 3) for item in detections])
-                self.fns = np.array([3 - item for item in self.tps])
+                def tps_comput(seq):
+                    result = [seq[0]]  # Mantener el primer valor
+                    for i in range(1, len(seq)):
+                        result.append(min(result[i-1], seq[i]))  # Asegurar que no aumente
+                    return np.array(result)
+
+                #self.tps = np.array([min(item, 2) for item in detections])
+                self.tps = tps_comput(detections)
+                #plot_frames(detmap)
+                self.fns = np.array([2 - item for item in self.tps])
                 self.fps = np.array(fps)
+                #print('TPs: ', self.tps)
+                #print('FNs: ', self.fns)
+                #print('FPs: ', self.fps)
+                #print('')
+
+
 
                 f1 = self.f1_score()
 
-                if plot:
-                    plt.plot(self.list_thr, self.tps, label='TPs')
-                    plt.plot(self.list_thr, self.fns, label='FNs')
-                    plt.plot(self.list_thr, self.fps, label='FPs')
-                    plt.plot(self.list_thr, f1, label='F1')
-                    plt.legend()
-                    plt.show()
+            
+
                 self.f1s_annulus.append(f1)
 
-            mean_f1_curve = np.mean(self.f1s_annulus,axis=0)
-            opt_threshold = self.list_thr[np.argmax(mean_f1_curve)]
 
+            self.injection_fluxes_regime.append(self.injection_fluxes)
+            self.scores_injections_regime.append(self.scores_injections)
+
+            mean_f1_curve = np.mean(self.f1s_annulus,axis=0)
+            self.scores_regime.append(self.scores_ann)
+
+            self.indices = np.where(mean_f1_curve == np.max(mean_f1_curve))[0]
+            #print('indices= ', self.indices)
+
+            if isinstance(self.indices, np.ndarray):
+                opt_threshold = self.list_thr[int(np.max(self.indices))]
+
+            if isinstance(self.indices, int):
+                opt_threshold = self.list_thr[self.indices]
+
+            print('opt thr= ', opt_threshold)
+
+
+
+            x_ann, y_ann = vip.var.get_annulus_segments(data= self.cube[0], 
+                                                        inner_radius=sep*self.fwhm-self.fwhm/2, 
+                                                        width=self.fwhm, nsegm=1, 
+                                                        mode='ind')[0]
+            
+            for (i,j) in zip(x_ann, y_ann):
+            
+                px_confidence = self.detmap[i][j]
+
+                if px_confidence>opt_threshold:
+                    self.thresholded_map[i][j]=1
+                else:
+                    self.thresholded_map[i][j]=0
+
+                
+
+            plot_frames((self.detmap,self.thresholded_map), cmap=('ds9cool', 'gray'), 
+                        vmin=(0,0), vmax=(1,1), colorbar=(True, False), 
+                        circle=((self.cx,self.cy),(self.cx,self.cy)), 
+                        circle_radius=(sep*self.fwhm-self.fwhm/2,sep*self.fwhm+self.fwhm/2), 
+                        label=('Confidence map', 'Threshold map'))
+            
             self.f1s_curves_regime.append(mean_f1_curve)
             self.opt_thr_annulus.append(opt_threshold)
-
-            if plot:
-                plt.plot(self.list_thr, mean_f1_curve, label=str(sep)+' \u03BB/D')
-                plt.ylabel('Mean F1-score')
-                plt.xlabel('Confidence threshold')
-                plt.legend()
-                plt.show()
-
 
 
         
@@ -298,7 +388,7 @@ class detection_threshold:
         print(19*'--')
 
 
-        self.drop_real_companions()
+        #self.drop_real_companions()
 
         self.f1_analysis()
    
