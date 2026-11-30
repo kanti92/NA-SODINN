@@ -1,8 +1,15 @@
-# NA-SODINN  [(Cantero et al. 2023)](https://doi.org/10.1051/0004-6361/202346085)
+# NA-SODINN
 
 NA-SODINN is a supervised deep learning algorithm designed for detecting exoplanets in high-contrast imaging (HCI) data, specifically optimized for Angular Differential Imaging (ADI, [Marois et al. 2006](https://iopscience.iop.org/article/10.1086/500401)). It is based on SODINN ([Gomez Gonzalez et al. 2018](https://www.aanda.org/articles/aa/abs/2018/05/aa31961-17/aa31961-17.html)), its predecessor.
 
-## Understanding ADI (Only for Beguinners)
+The algorithm is described in two papers:
+
+- [Cantero et al. 2023, A&A 680, A86](https://doi.org/10.1051/0004-6361/202346085) introduces the method (noise regimes, patch sequences and S/N curves) and benchmarks it on the Exoplanet Imaging Data Challenge.
+- [Cantero et al. 2026, A&A 714, A259](https://doi.org/10.1051/0004-6361/202660463) applies it to the 150 stars of the F150 sample of the SPHERE/SHINE survey. It adds the F1-score detection thresholds and the completeness-based contrast curves, recovers all the known companions of the sample and reports 13 new candidates.
+
+This repository holds the code used for the second paper.
+
+## Understanding ADI (only for beginners)
 Imaging exoplanets (point-like sources) through the ADI observing strategy can be summarized in few steps, as illustrated in Figure 1:
 1. __Data acquisition:__ Different image exposures of the target are captured using a ground-based telescope equipped with a coronagraph and adaptive optics as the target crosses the zenith. The telescope operates in pupil-stabilized mode, which means the telescope’s derotator is turned off. As a result, the field of view (which contains the exoplanet) rotates naturally with the parallactic angle due to the Earth’s rotation, while the telescope’s optics remain fixed. This rotational motion helps to differentiate between planetary signals (which rotate) and image noise (which does not). These exposures, taken at different parallactic angles, form what is called the __ADI sequence__ (_Ai_ in Fig.1).
 2. __PSF subtraction:__ After capturing the ADI sequence, the next step is to remove the noise, primarily caused by the residual starlight in the form of speckle noise, which overwhelms the signals of planets. The most commonly used technique for this is __Principal Component Analysis (PCA)__ (_Bi_ in Fig.1). This noise model is then subtracted from each frame in the ADI sequence, producing a new set of images called residual images, where both the speckle noise noise and the planetary signal are reduced (_Ci_ in Fig.1).
@@ -96,15 +103,103 @@ NA-SODINN applies each trained model to its corresponding noise regime, generati
 This confidence map provides an intuitive way to identify regions where NA-SODINN believes exoplanets might be, helping to guide further investigation.
 
 ---
-## Jupyter notebook tutorial
-One tutorial, in the form of Jupyter notebook, showcasing NA-SODINN's usage is available in the tutorial folder. 
+### 4. From confidence scores to detections
+The scores of a confidence map are not calibrated probabilities. A score of 0.55 can belong to a real companion at one separation and to a bright speckle at another, so a single threshold chosen by eye is not a reliable detection rule. NA-SODINN therefore selects one threshold per annulus from injection-recovery experiments ([Cantero et al. 2026](https://doi.org/10.1051/0004-6361/202660463)):
 
+1. After scoring an annulus, a set of synthetic cubes is built by injecting two fake companions with random fluxes and positions in that annulus.
+2. Each synthetic cube is scored again in the annulus, and true positives, false positives and false negatives are counted over a dense grid of thresholds.
+3. This gives one F1-score curve per synthetic cube. The curves are averaged, and the threshold at the maximum of the mean curve is kept for that annulus.
 
+The thresholds of all the annuli form a __threshold map__. Applying it to the confidence map gives the __F1 map__, a binary detection map (`thrmap_f1` in the outputs).
+
+---
+### 5. Contrast curves
+Since a confidence map has no flux or S/N units, the usual 5σ contrast curve does not apply. The detection limit is instead defined by completeness. At each separation, 20 fake companions are injected at different azimuths and their flux is adjusted until the requested fraction of them (95 % in the F150 paper) is recovered in the binary detection map. This is the slowest part of the pipeline and it is switched on with `estimate_contrast=True`.
+
+---
 ## Installation
+
+NA-SODINN runs on CPU with Python 3.9 to 3.11. It was last tested with Python 3.10, TensorFlow 2.19, Keras 3.9 and VIP 1.6.5.
+
+```bash
+git clone https://github.com/kanti92/NA-SODINN.git
+cd NA-SODINN
+pip install -r requirements.txt
+pip install -e .
+```
+
+## Usage
+
+The inputs are an ADI cube, its derotation angles, the normalized off-axis PSF and the pixel scale.
+
+```python
+from nasodinn import nasodinn
+
+ns = nasodinn(cube, angles, psfn, pxscale, psf=psf,
+              snr_range=[2, 4],        # S/N of the injected companions
+              pc_range=[2, 32, 2],     # principal components 2, 4, ..., 30
+              train_size=0.9, batch_size=64,
+              thr_ninj_ann=50,         # synthetic cubes per annulus for the F1 thresholds
+              apply_threshold=True,
+              estimate_contrast=False, # set to True for the completeness contrast curve
+              foldername='results/my_target', nproc=12)
+ns.run()
+```
+
+`run()` goes through the whole pipeline and writes everything in `foldername`:
+
+| Folder | Content |
+|---|---|
+| `Regimes/` | figures of the noise-regime analysis |
+| `Injection_fluxes/` | flux ranges used for the injections of each annulus |
+| `Models/` | one trained model per noise regime |
+| `Detection_map/` | confidence map (`detmap`), threshold map and F1 map (`thrmap_f1`), F1 curves, optimal thresholds, S/N maps |
+| `report.txt` | the parameters of the run |
+
+The steps can also be called one by one (`estimate_noise_regimes`, `generate_training`, `train_model`, `predict_detmap`), as done in the tutorial.
+
+Processing one ADI sequence in one band typically takes 10 to 30 hours on 12 CPU cores. It depends mainly on the number of frames and on the contrast curve, which is the slowest step.
+
+### Running on a cluster
+`launch_nasodinn.py` submits one SLURM job per band through [DAWGZ](https://github.com/francois-rozet/dawgz) for SPHERE data from the High-Contrast Data Centre (IRDIS H2-H3 or IFS). It carries the settings of the F150 reprocessing.
+
+```bash
+pip install dawgz
+python launch_nasodinn.py --dir-cube /path/to/target --save-dir /path/to/results --partition batch --cpus 12
+```
+
+## Jupyter notebook tutorial
+One tutorial, in the form of Jupyter notebook, showcasing NA-SODINN's usage is available in the tutorial folder.
+
+## Citation
+If you use NA-SODINN, please cite both papers:
+
+```bibtex
+@article{Cantero2023,
+  author  = {{Cantero}, C. and {Absil}, O. and {Dahlqvist}, C.-H. and {Van Droogenbroeck}, M.},
+  title   = {NA-SODINN: A deep learning algorithm for exoplanet image detection based on residual noise regimes},
+  journal = {A\&A},
+  year    = {2023},
+  volume  = {680},
+  pages   = {A86},
+  doi     = {10.1051/0004-6361/202346085}
+}
+
+@article{Cantero2026,
+  author  = {{Cantero}, C. and {Sabalbal}, M. and {Absil}, O. and {Van Droogenbroeck}, M. and {S{\'e}gransan}, D. and {Delorme}, P.},
+  title   = {New substellar candidates identified through deep learning in the F150 sample of the large-scale SHINE direct imaging survey},
+  journal = {A\&A},
+  year    = {2026},
+  volume  = {714},
+  pages   = {A259},
+  doi     = {10.1051/0004-6361/202660463}
+}
+```
 
 ## References
 
-1. C.Cantero, O. Absil, C.-H. Dahlqvist and M. Van Droogenbroeck. "NA-SODINN: A deep learning algorithm for exoplanet image detection based on residual noise regimes" A&A, 680, 24, 2023. DOI: [10.1051/0004-6361](	https://doi.org/10.1051/0004-6361/202346085)
+1. C. Cantero, O. Absil, C.-H. Dahlqvist and M. Van Droogenbroeck. "NA-SODINN: A deep learning algorithm for exoplanet image detection based on residual noise regimes" A&A, 680, A86, 2023. DOI: [10.1051/0004-6361/202346085](https://doi.org/10.1051/0004-6361/202346085)
+1. C. Cantero, M. Sabalbal, O. Absil, M. Van Droogenbroeck, D. Ségransan and P. Delorme. "New substellar candidates identified through deep learning in the F150 sample of the large-scale SHINE direct imaging survey" A&A, 714, A259, 2026. DOI: [10.1051/0004-6361/202660463](https://doi.org/10.1051/0004-6361/202660463)
 2. C. Marois, D. Lafreniere, R. Doyon, B. Macintosh, D. Nadeau. "Angular Differential Imaging: A Powerful High‐Contrast Imaging Technique" AJ, 641, 556-564, 2006. DOI: [10.1086/500401](https://iopscience.iop.org/article/10.1086/500401)
 3. C. A. Gomez Gonzalez, O. Absil, and M. Van Droogenbroeck. "Supervised detection of exoplanets in high-contrast imaging sequences" A&A, 613, 13, 2018. DOI: [10.1051/0004-6361/202346085](https://www.aanda.org/articles/aa/abs/2018/05/aa31961-17/aa31961-17.html)
 4. X. Shi, Z. Chen, H. Wang, D-Y Yeung, W-K Wong, W-C Woo. "Convolutional LSTM Network: A Machine Learning Approach for Precipitation Nowcasting" NeurIPS, 1, 802-810, 2015. DOI: [aa31961-17/aa31961-17](https://papers.nips.cc/paper_files/paper/2015/hash/07563a3fe3bbe7e3ba84431ad9d055af-Abstract.html)))
