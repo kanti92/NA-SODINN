@@ -19,7 +19,7 @@ from .predictor import predict
 class contrast_curve:
 
     def __init__(self, cube, pa, psf, psfn, model, ini_flux, regime, fwhm, pxscale, detmap, 
-                 patch_size, maxvar, nfr_seq, pc_range, completeness=0.9, n_fc=20, threshold=0.9,  
+                 patch_size, maxvar, nfr_seq, pc_range, completeness=0.9, n_fc=20, list_thr=0.9,  
                  foldername='./test', nproc=6):
         self.model    = model
         self.regime   = regime
@@ -40,7 +40,7 @@ class contrast_curve:
         self.foldername = foldername
         self.completeness = completeness
         self.n_fc = n_fc
-        self.threshold = threshold
+        self.thresholds = np.concatenate(list_thr)
         self.ini_flux = ini_flux
         self.nproc = nproc
         if pc_range:
@@ -57,6 +57,7 @@ class contrast_curve:
                                         (self.regime[0]+1)*self.fwhm, 
                                         self.maxvar, self.nfr_seq)        
 
+        """
         newvar = np.copy(self.maxvar)
         while len(self.pclist)<self.nfr_seq: 
             newvar = newvar+0.002
@@ -64,7 +65,7 @@ class contrast_curve:
                                     self.regime[0]*self.fwhm, 
                                     self.regime[-1]*self.fwhm, 
                                     newvar, self.nfr_seq)
-            
+        """    
         print('pclist = ', self.pclist)
 
 
@@ -89,7 +90,6 @@ class contrast_curve:
             res = pool_map(7, mproc_rescube, cubefc, self.pa, self.fwhm, sep, iterable(self.pclist))
             #print('rescube = ', np.array(res).shape)
             res_cube = np.array(res)
-
         else:
             # Compute annular-PCA residual cube with non-reversed parallactic angles
             res_cube=[]
@@ -99,6 +99,7 @@ class contrast_curve:
                                             nproc=7)
                 res_cube.append(ann)
             res_cube = np.array(res_cube)
+
 
         # Compute all pixels in the annulus
         self.x_inf, self.y_inf = vip.var.get_annulus_segments(data= self.cube[0], 
@@ -144,7 +145,8 @@ class contrast_curve:
             y = self.y_inf[i]
             detmap[y][x] = scores[i]
 
-        #plot_frames((cubefc[0], detmap), show_center=True)
+        #plot_frames((cubefc[0], detmap), show_center=True
+
    
         sodinn_binary=vip.metrics.compute_binary_map(detmap, [threshold], (x_fc, y_fc), self.fwhm, 
                                                      npix=npixs,overlap_threshold=0.7, 
@@ -179,9 +181,10 @@ class contrast_curve:
         #if (100*self.completeness)%(100/self.n_fc)>0:
         #    self.n_fc=int(100/math.gcd(int(100*self.completeness), 100))
 
-        print('Detection threshold: ', self.threshold)
+        print('Optimal detetion thresholds: ', self.thresholds)
         print('Number of azimuths: ', self.n_fc)
         print('Completeness: ', self.completeness)
+
 
         # Pixel indexes of PSF and PSFn
         idx_psfn = vip.var.get_annulus_segments(self.psfn,0,round((self.fwhm)/2),1)
@@ -200,20 +203,24 @@ class contrast_curve:
         self.ccurve = np.zeros((len(self.regime)))
         self.fcurve = np.zeros((len(self.regime)))
 
-        #print('Ini flux = ', self.ini_flux)
+        print('Ini flux = ', self.ini_flux)
         ini_flux_in = np.copy(self.ini_flux)
 
-        # Carles code to test
+        # Start the loop to compute contrast per annulus
         for k in range(0,len(self.regime)):
 
             sep   = self.regime[k]
             print('Annulus: ', sep)
+            print('Optimal theshold: ', self.thresholds[k])
+            print('Initial flux: ', self.ini_flux[k])
 
+            # Updating flux
             if k ==0:
                 level = self.ini_flux[k]
             else:
                 level = level*0.95
 
+            # List to save values
             pos_detect=[] 
             close=[]
             todetect = round(self.completeness*self.n_fc)
@@ -221,6 +228,9 @@ class contrast_curve:
             detected=0
             min_fluxes=[]
             max_fluxes=[]
+
+
+            # Initial loop
             while detected!=todetect:
 
                 pos_detect=[] 
@@ -229,7 +239,7 @@ class contrast_curve:
                     level = 0 
                     break
 
-                if len(close)>0 and it>4:
+                if len(close)>0 and it>6:
                     level = np.min(close)
                     detected = todetect
                     break
@@ -237,15 +247,19 @@ class contrast_curve:
                 start = time.time()
                 for az in range(0,self.n_fc):
                     detections, fps =  self.mproc_inference(sep*self.fwhm, az, level, 
-                                                            self.threshold, 1)
+                                                            self.thresholds[k], 1)
                     if detections>0 and fps==0:
                         pos_detect.append(az) 
                 end = time.time()
 
-                print('\tit:'+str(it)+' Flux:'+str(level)+' ('+str(len(pos_detect))+'/'+str(todetect)+' detections) time:'+str(np.round((end-start)/60))+' min.')
-                
-                diff = len(pos_detect)-todetect
+                detected = len(pos_detect)
 
+                diff = detected-todetect
+
+                print(f"\tit: {it} Flux: {np.round(level, 3)} Time: {np.round((end-start)/60)} min. "
+                      f"To detect: {todetect} / Detected: {detected} / Injections: {self.n_fc}")
+                #print('Close: ', str(close))
+                
                 # If the flux is very close...
                 if np.abs(diff)==1:
                     close.append(level)
@@ -267,38 +281,87 @@ class contrast_curve:
                             level= level*0.8
                         while level<=np.max(min_fluxes):
                             level= level*1.1
-                    
 
-                detected = len(pos_detect)
+                if diff==0:
+                    level= level*0.99
+                    
                 it+=1
 
-            
-            # Loop for precision
-            while detected==todetect:
-                level = level*0.99
-                pos_detect=[] 
+            # Precision loop for positive differences
+            if diff>0:
+                todetect = round(self.completeness*self.n_fc)
+                it=0
+                while diff>0:
+                    pos_detect=[] 
+                    start = time.time()
+                    for az in range(0,int(self.n_fc)):
+                        detections, fps =  self.mproc_inference(sep*self.fwhm, az, level, 
+                                                                self.thresholds[k], 1)
+                        if detections>0 and fps==0:
+                            pos_detect.append(az) 
 
-                start = time.time()
-                for az in range(0,self.n_fc):
-                    detections, fps =  self.mproc_inference(sep*self.fwhm, az, level, 
-                                                            sself.threshold, 1)
-                    if detections>0 and fps==0:
-                        pos_detect.append(az) 
+                    end = time.time()
+                    detected = len(pos_detect)
+                    diff = len(pos_detect)-todetect
+                    print(f"\tFlux**: {np.round(level, 3)} Diff: {diff} "
+                      f"To detect: {todetect} / Detected: {detected} / Injections: {self.n_fc}")
+                    if diff>0:
+                        level = level*0.96
+                    it+=1
+                    if it>7:
+                        break
 
-                end = time.time()
-            
-                print('\tFlux*: '+str(level)+' ('+str(len(pos_detect))+'/'+str(todetect)+' detections) time: '+str(np.round((end-start)/60))+' min.')
+            # Precision loop for negative differences
+            if diff<0:
+                todetect = round(self.completeness*self.n_fc)
+                it=0
+                while diff<0:
+                    pos_detect=[] 
+                    start = time.time()
+                    for az in range(0,int(self.n_fc)):
+                        detections, fps =  self.mproc_inference(sep*self.fwhm, az, level, 
+                                                                self.thresholds[k], 1)
+                        if detections>0 and fps==0:
+                            pos_detect.append(az) 
 
-                diff = len(pos_detect)-todetect
-                detected = len(pos_detect)
+                    end = time.time()
+                    detected = len(pos_detect)
+                    diff = len(pos_detect)-todetect
+                    print(f"\tFlux***: {np.round(level, 3)} Diff: {diff} "
+                      f"To detect: {todetect} / Detected: {detected} / Injections: {self.n_fc}")
+                    if diff<0:
+                        level = level*1.05
+                    it+=1
+                    if it>7:
+                        break
 
-                if diff<0:
-                    break
+            # Precision loop for NO differences
+            if diff==0:
+                todetect = round(self.completeness*self.n_fc)
+                it=0
+                while diff==0:
+                    pos_detect=[] 
+                    start = time.time()
+                    for az in range(0,int(self.n_fc)):
+                        detections, fps =  self.mproc_inference(sep*self.fwhm, az, level, 
+                                                                self.thresholds[k], 1)
+                        if detections>0 and fps==0:
+                            pos_detect.append(az) 
 
+                    end = time.time()
+                    detected = len(pos_detect)
+                    diff = len(pos_detect)-todetect
+                    print(f"\tFlux*: {np.round(level, 2)} Diff: {diff} "
+                      f"To detect: {todetect} / Detected: {detected} / Injections: {self.n_fc}")
+                    if diff==0:
+                        level = level*0.98
+                    it+=1
+                    if it>7:
+                        break
 
 
             print('\tContrast: ', level/scaling_factor)
-            self.ccurve[k]=level/scaling_factor
+            self.ccurve[k]=float(level/scaling_factor)
             self.fcurve[k]=level
             np.save(self.foldername+'/Detection_map/contrast_ann_'+str(sep)+'_.npy', float(level/scaling_factor))
 
