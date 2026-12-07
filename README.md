@@ -1,6 +1,12 @@
 # NA-SODINN
 
-NA-SODINN is a supervised deep learning algorithm designed for detecting exoplanets in high-contrast imaging (HCI) data, specifically optimized for Angular Differential Imaging (ADI, [Marois et al. 2006](https://iopscience.iop.org/article/10.1086/500401)). It is based on SODINN ([Gomez Gonzalez et al. 2018](https://www.aanda.org/articles/aa/abs/2018/05/aa31961-17/aa31961-17.html)), its predecessor.
+[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11-blue.svg)](https://www.python.org/)
+[![TensorFlow](https://img.shields.io/badge/TensorFlow-2.19-orange.svg)](https://www.tensorflow.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![A&A 2023](https://img.shields.io/badge/A%26A%202023-10.1051%2F0004--6361%2F202346085-8A2BE2.svg)](https://doi.org/10.1051/0004-6361/202346085)
+[![A&A 2026](https://img.shields.io/badge/A%26A%202026-10.1051%2F0004--6361%2F202660463-8A2BE2.svg)](https://doi.org/10.1051/0004-6361/202660463)
+
+NA-SODINN is a supervised deep learning algorithm designed for detecting exoplanets in high-contrast imaging (HCI) data, specifically optimized for Angular Differential Imaging (ADI, [Marois et al. 2006](https://iopscience.iop.org/article/10.1086/500401)). It is based on SODINN ([Gomez Gonzalez et al. 2018](https://doi.org/10.1051/0004-6361/201731961)), its predecessor.
 
 The algorithm is described in two papers:
 
@@ -9,14 +15,16 @@ The algorithm is described in two papers:
 
 This repository holds the code used for the second paper.
 
+**Contents:** [Understanding ADI](#understanding-adi-only-for-beginners) · [The detection problem](#the-detection-problem) · [Overview of NA-SODINN](#overview-of-na-sodinn) · [Installation](#installation) · [Usage](#usage) · [Tutorial](#jupyter-notebook-tutorial) · [Repository layout](#repository-layout) · [Citation](#citation)
+
 ## Understanding ADI (only for beginners)
 Imaging exoplanets (point-like sources) through the ADI observing strategy can be summarized in few steps, as illustrated in Figure 1:
 1. __Data acquisition:__ Different image exposures of the target are captured using a ground-based telescope equipped with a coronagraph and adaptive optics as the target crosses the zenith. The telescope operates in pupil-stabilized mode, which means the telescope’s derotator is turned off. As a result, the field of view (which contains the exoplanet) rotates naturally with the parallactic angle due to the Earth’s rotation, while the telescope’s optics remain fixed. This rotational motion helps to differentiate between planetary signals (which rotate) and image noise (which does not). These exposures, taken at different parallactic angles, form what is called the __ADI sequence__ (_Ai_ in Fig.1).
-2. __PSF subtraction:__ After capturing the ADI sequence, the next step is to remove the noise, primarily caused by the residual starlight in the form of speckle noise, which overwhelms the signals of planets. The most commonly used technique for this is __Principal Component Analysis (PCA)__ (_Bi_ in Fig.1). This noise model is then subtracted from each frame in the ADI sequence, producing a new set of images called residual images, where both the speckle noise noise and the planetary signal are reduced (_Ci_ in Fig.1).
+2. __PSF subtraction:__ After capturing the ADI sequence, the next step is to remove the noise, primarily caused by the residual starlight in the form of speckle noise, which overwhelms the signals of planets. The most commonly used technique for this is __Principal Component Analysis (PCA)__ (_Bi_ in Fig.1). This noise model is then subtracted from each frame in the ADI sequence, producing a new set of images called residual images, where both the speckle noise and the planetary signal are reduced (_Ci_ in Fig.1).
 3. __Derotate residuals:__ After noise subtraction, the residual images are derotated based on their corresponding parallactic angles, aligning the planetary signals across all frames (_Di_ in Fig.1).
 4. __Combination:__ Finally, the derotated residual images are combined (or collapsed) into a single image referred to as __ADI-PCA processed frame__ (_E_ in Fig.1). This final image flattens the remaining noise and enhances any planetary signals, making them easier to detect.
 
-![Alt text](images/pca.png)
+![ADI processing steps](images/pca.png)
 *Figure 1: ADI processing steps. Ai: ADI sequence with i-frames. The red point on each frame represents the planet  that is rotating around the star due to the Earth's rotation. The red line represents its trajectory. Bi: Modelling of the PSF of each frame using PCA. Ci: Residual images after subtraction the PSF model. Di: Residual images derotated according to the parallactic angle. E: Combining (using the median operation) all derotated images to produce the __processed frame__. Credit: Gomez Gonzalez (2018)*
 
  
@@ -32,8 +40,8 @@ NA-SODINN reformulates the exoplanet detection task in ADI-PCA processed frames 
  - __C+ class:__ Patch sequences and S/N curves that contain exoplanet signal.
  - __C- class:__ Patch sequences and S/N curves that contain just noise (no exoplanet).
 
- ![Alt text](images/sequences.png)
- *Figure 2: Example of C+ (injected planet )and C- (no injection, just noise) patch sequences. Credit: Cantero et al. 2023*
+ ![C+ and C- patch sequences](images/sequences.png)
+ *Figure 2: Example of C+ (injected planet) and C- (no injection, just noise) patch sequences. Credit: Cantero et al. 2023*
 
 
 
@@ -53,7 +61,7 @@ These samples are generated from the same ADI cube in which we aim to search for
 
   Similarly, the S/N curve is generated through same steps but instead of cropping the patch in (3), we measure the S/N of the central pixel. 
 
-   ![Alt text](images/injection.png)
+   ![Generation of a C+ sequence](images/injection.png)
  *Figure 3: Illustration of the generation process of a C+ sequence. Credit: Cantero et al. 2023*
 
 - __C- class:__ The C- class is generated in the same way as the C+ class, except there is no planet injection. Patches and S/N curves are created using only the noise present in the images.
@@ -65,7 +73,7 @@ The process of generating C+ and C- samples (a training set) is repeated thousan
 To identify these noise regimes, NA-SODINN uses a novel technique called PCA-pmaps, which helps the model recognize where different types of noise dominate in the image. By training separately on each noise regime, the model can adapt better to different noise environments. Please, see [Cantero et al. 2023](https://doi.org/10.1051/0004-6361/202346085) for more information about noise regimes in NA-SODINN.
 
 #### 1.3. Data augmentation: 
-Note that the number of C- samples that can be generated from an ADI cube is directly limited by the number of pixels in the image field-of-view. Unlike C+ samples, where you can inject companions with varying fluxes at the same pixel and generate multiple samples, each pixel in the C- class provides only one sample. This is a constraint to consider, especially for deep learning, where the size of the dataset is crucial for avoiding underfiting and overfiting. Furthermore, because NA-SODINN operates within noise regimes, the size of each training set is further limited by the size of the noise regime itself. This is where data augmentation becomes essential. By augmenting the C- class through sequence averages, rotations and shifts, we can overcome these limitations and ensure that the dataset remains sufficiently large for effective training.
+Note that the number of C- samples that can be generated from an ADI cube is directly limited by the number of pixels in the image field-of-view. Unlike C+ samples, where you can inject companions with varying fluxes at the same pixel and generate multiple samples, each pixel in the C- class provides only one sample. This is a constraint to consider, especially for deep learning, where the size of the dataset is crucial for avoiding underfitting and overfitting. Furthermore, because NA-SODINN operates within noise regimes, the size of each training set is further limited by the size of the noise regime itself. This is where data augmentation becomes essential. By augmenting the C- class through sequence averages, rotations and shifts, we can overcome these limitations and ensure that the dataset remains sufficiently large for effective training.
 
 
 ---
@@ -97,7 +105,7 @@ That’s a great question! You’re right to be concerned, but as mentioned befo
 
 NA-SODINN applies each trained model to its corresponding noise regime, generating a confidence map specific to that regime. Finally, the individual maps from all noise regimes are combined into a single, comprehensive final detection map that highlights potential planetary signals across the entire image field-of-view.
 
- ![Alt text](images/detmap.png)
+ ![NA-SODINN confidence map](images/detmap.png)
  *Figure 4: Example of a NA-SODINN confidence map and its thresholded maps. Credit: Cantero et al. 2023*
 
 This confidence map provides an intuitive way to identify regions where NA-SODINN believes exoplanets might be, helping to guide further investigation.
@@ -169,7 +177,23 @@ python launch_nasodinn.py --dir-cube /path/to/target --save-dir /path/to/results
 ```
 
 ## Jupyter notebook tutorial
-One tutorial, in the form of Jupyter notebook, showcasing NA-SODINN's usage is available in the tutorial folder.
+[`tutorial/tutorial.ipynb`](tutorial/tutorial.ipynb) runs the pipeline step by step (noise regimes, training set, training, confidence map, F1 thresholds) on a small ADI sequence from the [Exoplanet Imaging Data Challenge](https://exoplanet-imaging-challenge.github.io/) shipped in the `tutorial/` folder (228 frames of 160 x 160 pixels, with the off-axis PSF, the derotation angles and the pixel scale). The settings are reduced so that it runs in about 15 minutes on a laptop with 6 cores.
+
+## Repository layout
+
+| File | Role |
+|---|---|
+| `nasodinn/main.py` | the `nasodinn` class, which chains the steps below (`run`) or exposes them one by one |
+| `nasodinn/estimator_regimes.py` | noise-regime estimation with PCA-pmaps (normality tests on rolling annuli across the PCA space) |
+| `nasodinn/estimator_fluxes.py` | flux range of the fake companions of each annulus for a target S/N range |
+| `nasodinn/generator.py` | training set, injections, patch sequences, S/N curves and data augmentation |
+| `nasodinn/trainer.py` | the ConvLSTM network and its training (Keras) |
+| `nasodinn/predictor.py` | inference over the field of view and confidence map |
+| `nasodinn/thresholder.py` | F1-score detection thresholds per annulus and binary detection map |
+| `nasodinn/contrast.py` | completeness-based contrast curves |
+| `nasodinn/utils.py` | FITS I/O, cropping, S/N, plotting helpers |
+| `launch_nasodinn.py` | SLURM launcher with the settings of the F150 reprocessing |
+| `tutorial/` | notebook and example data |
 
 ## Citation
 If you use NA-SODINN, please cite both papers:
@@ -199,9 +223,9 @@ If you use NA-SODINN, please cite both papers:
 ## References
 
 1. C. Cantero, O. Absil, C.-H. Dahlqvist and M. Van Droogenbroeck. "NA-SODINN: A deep learning algorithm for exoplanet image detection based on residual noise regimes" A&A, 680, A86, 2023. DOI: [10.1051/0004-6361/202346085](https://doi.org/10.1051/0004-6361/202346085)
-1. C. Cantero, M. Sabalbal, O. Absil, M. Van Droogenbroeck, D. Ségransan and P. Delorme. "New substellar candidates identified through deep learning in the F150 sample of the large-scale SHINE direct imaging survey" A&A, 714, A259, 2026. DOI: [10.1051/0004-6361/202660463](https://doi.org/10.1051/0004-6361/202660463)
-2. C. Marois, D. Lafreniere, R. Doyon, B. Macintosh, D. Nadeau. "Angular Differential Imaging: A Powerful High‐Contrast Imaging Technique" AJ, 641, 556-564, 2006. DOI: [10.1086/500401](https://iopscience.iop.org/article/10.1086/500401)
-3. C. A. Gomez Gonzalez, O. Absil, and M. Van Droogenbroeck. "Supervised detection of exoplanets in high-contrast imaging sequences" A&A, 613, 13, 2018. DOI: [10.1051/0004-6361/202346085](https://www.aanda.org/articles/aa/abs/2018/05/aa31961-17/aa31961-17.html)
-4. X. Shi, Z. Chen, H. Wang, D-Y Yeung, W-K Wong, W-C Woo. "Convolutional LSTM Network: A Machine Learning Approach for Precipitation Nowcasting" NeurIPS, 1, 802-810, 2015. DOI: [aa31961-17/aa31961-17](https://papers.nips.cc/paper_files/paper/2015/hash/07563a3fe3bbe7e3ba84431ad9d055af-Abstract.html)))
-5. N. Srivastava, G. Hinton, A. Krizhevsky, I. Sutskever, R. Salakhutdinov. "Dropout: A Simple Way to Prevent Neural Networks from Overfitting" The Journal of Machine Learning Research, 15, 1929−1958, 2014. DOI: [papers/v15](https://jmlr.org/papers/v15/srivastava14a.html)
-6. Y.-L. Boureau, J. Ponce, and Y. LeCun 2010. "A theoretical analysis of feature pooling in visual recognition" ICML, 111–118.
+2. C. Cantero, M. Sabalbal, O. Absil, M. Van Droogenbroeck, D. Ségransan and P. Delorme. "New substellar candidates identified through deep learning in the F150 sample of the large-scale SHINE direct imaging survey" A&A, 714, A259, 2026. DOI: [10.1051/0004-6361/202660463](https://doi.org/10.1051/0004-6361/202660463)
+3. C. Marois, D. Lafreniere, R. Doyon, B. Macintosh, D. Nadeau. "Angular Differential Imaging: A Powerful High‐Contrast Imaging Technique" AJ, 641, 556-564, 2006. DOI: [10.1086/500401](https://iopscience.iop.org/article/10.1086/500401)
+4. C. A. Gomez Gonzalez, O. Absil, and M. Van Droogenbroeck. "Supervised detection of exoplanets in high-contrast imaging sequences" A&A, 613, A71, 2018. DOI: [10.1051/0004-6361/201731961](https://doi.org/10.1051/0004-6361/201731961)
+5. X. Shi, Z. Chen, H. Wang, D.-Y. Yeung, W.-K. Wong, W.-C. Woo. "Convolutional LSTM Network: A Machine Learning Approach for Precipitation Nowcasting" NeurIPS, 1, 802-810, 2015. [Proceedings](https://papers.nips.cc/paper_files/paper/2015/hash/07563a3fe3bbe7e3ba84431ad9d055af-Abstract.html)
+6. N. Srivastava, G. Hinton, A. Krizhevsky, I. Sutskever, R. Salakhutdinov. "Dropout: A Simple Way to Prevent Neural Networks from Overfitting" JMLR, 15, 1929-1958, 2014. [JMLR](https://jmlr.org/papers/v15/srivastava14a.html)
+7. Y.-L. Boureau, J. Ponce, and Y. LeCun 2010. "A theoretical analysis of feature pooling in visual recognition" ICML, 111–118.

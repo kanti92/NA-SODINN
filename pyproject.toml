@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nasodinn"
+version = "2.0"
+description = "NA-SODINN: supervised deep learning for exoplanet detection in angular differential imaging data"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Carles Cantero Mitjans" }]
+requires-python = ">=3.10"
+classifiers = [
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Scientific/Engineering :: Astronomy",
+]
+dependencies = [
+    "numpy",
+    "scipy",
+    "pandas",
+    "astropy",
+    "scikit-learn",
+    "tensorflow",
+    "keras",
+    "vip_hci",
+    "hciplot",
+    "matplotlib",
+    "photutils",
+    "pillow",
+    "imageio",
+    "bottleneck",
+    "statsmodels",
+    "nestle",
+    "joblib",
+]
+
+[project.urls]
+Repository = "https://github.com/kanti92/NA-SODINN"
+"Paper 2023" = "https://doi.org/10.1051/0004-6361/202346085"
+"Paper 2026" = "https://doi.org/10.1051/0004-6361/202660463"
+
+[tool.setuptools.packages.find]
+include = ["nasodinn*"]

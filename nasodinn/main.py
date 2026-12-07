@@ -432,11 +432,16 @@ class nasodinn:
 
         
 
-    def threshold_detmap(self, regime):
+    def threshold_detmap(self, regime=None):
+
+        # Step-by-step use: the flux ranges are those of the regime that was last generated
+        if regime is None:
+            regime = self.regime
+        franges = self.generate.franges_regimes
 
         self.threshold = detection_threshold(self.cube, self.pa, self.psfn, self.pxscale, 
                                              regime, self.patch_size, self.pc_range, 
-                                             self.model, self.detmap, self.franges, 
+                                             self.model, self.detmap, franges, 
                                              self.foldername, self.maxvar, self.nfr_seq, 
                                              self.npix_eval, self.thr_range, self.thr_ninj_ann, 
                                              self.add_snr, self.fwhm, 
