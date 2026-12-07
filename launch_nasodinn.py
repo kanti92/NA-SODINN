@@ -12,7 +12,8 @@ Example:
     python launch_nasodinn.py --dir-cube /path/to/target --save-dir /path/to/results \
         --partition batch --cpus 12 --ram 32GB --time-limit 36:00:00
 
-Add --gpus 1 (and a GPU partition) to train and predict on a GPU.
+Add --gpus 1 (and a GPU partition) to train and predict on a GPU, and --backend pytorch to
+use the PyTorch trainer instead of the TensorFlow one.
 """
 
 __author__ = "Carles Cantero Mitjans"
@@ -160,8 +161,8 @@ def build_nasodinn_job(cube, angles, psfn, pxscale, psf, fwhm, foldername, args)
     in the closure, which is what DAWGZ serializes.
     """
 
-    # Resources of the job. The GPU, if requested, is used by TensorFlow for the training 
-    # and the inference; everything else runs on the CPUs.
+    # Resources of the job. The GPU, if requested, is used by the deep learning backend for 
+    # the training and the inference; everything else runs on the CPUs.
     resources = dict(cpus=args.cpus, ram=args.ram, time=args.time_limit, partition=args.partition)
     if args.gpus > 0:
         resources["gpus"] = args.gpus
@@ -225,6 +226,7 @@ def build_nasodinn_job(cube, angles, psfn, pxscale, psf, fwhm, foldername, args)
             filter='Unknown',
             instrument='Sphere',
             obsdate='Unknown',
+            backend=args.backend,
             seed=0,
             verbose=True,
             nproc=args.cpus,  # all the CPUs requested for the job
@@ -248,6 +250,8 @@ if __name__ == "__main__":
     parser.add_argument("--partition",      type=str, default=None,             help="SLURM partition")
     parser.add_argument("--cpus",           type=int, default=12,               help="CPUs per job")
     parser.add_argument("--gpus",           type=int, default=0,                help="GPUs per job (0 = CPU only)")
+    parser.add_argument("--backend",        type=str, default="tensorflow",
+                        choices=["tensorflow", "pytorch"],                      help="Deep learning library for the model (default: tensorflow)")
     parser.add_argument("--ram",            type=str, default="32GB",           help="RAM per job (e.g. '32GB')")
     parser.add_argument("--time-limit",     type=str, default="36:00:00",       help="Time limit per job")
     parser.add_argument("--reverse-angles", action="store_true", default=False, help="Reverse the sign of the parallactic angles")

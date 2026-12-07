@@ -7,10 +7,8 @@ import random
 import vip_hci as vip
 from hciplot import plot_frames
 import numpy as np 
-import tensorflow as tf
 from .estimator_regimes import estimate_regimes
 from .generator import generate
-from .trainer import train
 from .predictor import predict 
 from .contrast import contrast_curve
 from .thresholder import detection_threshold
@@ -106,10 +104,14 @@ class nasodinn:
             If True, the predictor also estimates the F1 thresholds and the binary maps.
         estimate_contrast : boolean
             If True, run() ends with the completeness-based contrast curve (slow).
+        backend : string
+            Deep learning library for the training and the inference of the ConvLSTM model, 
+            'tensorflow' (Keras, trainer_tf.py) or 'pytorch' (trainer_torch.py). Both have 
+            the same architecture and training settings. Default is 'tensorflow'.
         seed : integer
-            Seed of the random generators (numpy, Python and TensorFlow), set once at the 
-            construction. With the same seed and the same sequence of calls the results are 
-            reproducible. Default is None (no seed).
+            Seed of the random generators (numpy, Python and the deep learning backend), set 
+            once at the construction. With the same seed and the same sequence of calls the 
+            results are reproducible. Default is None (no seed).
     """
 
     def __init__(self, cube, pa, psfn, pxscale, psf=None, patch_size=2, pc_range=False, 
@@ -121,14 +123,25 @@ class nasodinn:
                  eval_mode='pca', completeness=0.9, n_fc=20, estimate_contrast=False, max_npeaks=4, apply_threshold=False,
                  imlib='opencv', interpolation='lanczos4', svd_mode='lapack', filename='Unknown',
                  targetname='Unknown', filter='Unknown', instrument='Unknown', obsdate='Unknown', 
-                 seed=None, verbose=False, nproc=8):
+                 backend='tensorflow', seed=None, verbose=False, nproc=8):
+
+        # Checking the deep learning backend
+        if backend not in ('tensorflow', 'pytorch'):
+            raise ValueError("Invalid backend: It must be 'tensorflow' or 'pytorch'")
+        else:
+            self.backend = backend
 
         # Seed of the random generators
         self.seed = seed
         if seed is not None:
             random.seed(seed)
             np.random.seed(seed)
-            tf.random.set_seed(seed)
+            if self.backend == 'tensorflow':
+                import tensorflow as tf
+                tf.random.set_seed(seed)
+            else:
+                import torch
+                torch.manual_seed(seed)
     
 
         # Checking ADI cube
@@ -361,7 +374,7 @@ class nasodinn:
      
 
         if self.verbose:
-            print_system_info()
+            print_system_info(self.backend)
 
 
     def estimate_noise_regimes(self):
@@ -412,6 +425,12 @@ class nasodinn:
 
 
     def train_model(self):
+        # The two trainers share the same interface, only the library changes
+        if self.backend == 'tensorflow':
+            from .trainer_tf import train
+        else:
+            from .trainer_torch import train
+
         savemodel = self.foldername+'/Models' if self.foldername else False
         self.train = train(self.pc_range, self.patch_size, max_epochs=self.max_epochs, 
                            batch_size=self.batch_size, patience=self.patience, 
@@ -509,6 +528,7 @@ class nasodinn:
                       'Number of different resel arrangements per rolling annulus': self.niter,
                       'Save PCA-pmap gif': self.gif,
                       'Seed': self.seed,
+                      'Deep learning backend': self.backend,
                       'Number of injection/ann at estimating fluxes': self.ninj,
                       'S/N of injection computed through': self.eval_mode,
                       'S/N range of injections': self.snr_range,

@@ -17,9 +17,7 @@ import math
 import os
 import shutil
 import psutil
-import tensorflow as tf
 from joblib import Parallel, delayed
-from tensorflow.keras.models import load_model
 
 
 def mproc_snr(res_cube, fwhm, pc, x, y):
@@ -364,22 +362,40 @@ def save_parameters_to_file(parameters, filename):
             f.write(f"{key}: {value}\n")
                 
 
-def print_system_info():
+def print_system_info(backend='tensorflow'):
     cpu_info = f"Cores= {psutil.cpu_count(logical=False)}, Threads= {psutil.cpu_count()}"
-    gpu_devices = tf.config.list_physical_devices('GPU')
-    if gpu_devices:
-        gpu_info = ', '.join(gpu.name for gpu in gpu_devices)
+    if backend == 'pytorch':
+        import torch
+        if torch.cuda.is_available():
+            gpu_info = ', '.join(torch.cuda.get_device_name(i) 
+                                 for i in range(torch.cuda.device_count()))
+        elif torch.backends.mps.is_available():
+            gpu_info = 'Apple silicon (MPS)'
+        else:
+            gpu_info = 'Not detected'
     else:
-        gpu_info = 'Not detected'
+        import tensorflow as tf
+        gpu_devices = tf.config.list_physical_devices('GPU')
+        if gpu_devices:
+            gpu_info = ', '.join(gpu.name for gpu in gpu_devices)
+        else:
+            gpu_info = 'Not detected'
 
-    print('\nPhysical devices detected\n-------------------------')
+    print('\nPhysical devices detected ('+backend+')\n-------------------------')
     print('CPU: '+cpu_info)
     print('GPU: '+gpu_info)
     print('\n')
 
 
 def load_trained_model(filename, summary=False):
-    model = load_model(filename)
+    """ Load a model saved by the trainer: .keras (TensorFlow) or .pt (PyTorch). The 
+        returned object has the same 'predict' method in both cases. """
+    if filename.endswith('.pt'):
+        from .trainer_torch import load_torch_model
+        model = load_torch_model(filename)
+    else:
+        from tensorflow.keras.models import load_model
+        model = load_model(filename)
     if summary:
         model.summary()
     return model    

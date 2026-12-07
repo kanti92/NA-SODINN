@@ -37,6 +37,9 @@ dependencies = [
     "joblib",
 ]
 
+[project.optional-dependencies]
+pytorch = ["torch"]
+
 [project.urls]
 Repository = "https://github.com/kanti92/NA-SODINN"
 "Paper 2023" = "https://doi.org/10.1051/0004-6361/202346085"

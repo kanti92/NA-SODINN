@@ -2,11 +2,12 @@
 
 [![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11-blue.svg)](https://www.python.org/)
 [![TensorFlow](https://img.shields.io/badge/TensorFlow-2.19-orange.svg)](https://www.tensorflow.org/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.5-ee4c2c.svg)](https://pytorch.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![A&A 2023](https://img.shields.io/badge/A%26A%202023-10.1051%2F0004--6361%2F202346085-8A2BE2.svg)](https://doi.org/10.1051/0004-6361/202346085)
 [![A&A 2026](https://img.shields.io/badge/A%26A%202026-10.1051%2F0004--6361%2F202660463-8A2BE2.svg)](https://doi.org/10.1051/0004-6361/202660463)
 
-NA-SODINN is a supervised deep learning algorithm designed for detecting exoplanets in high-contrast imaging (HCI) data, specifically optimized for Angular Differential Imaging (ADI, [Marois et al. 2006](https://iopscience.iop.org/article/10.1086/500401)). It is based on SODINN ([Gomez Gonzalez et al. 2018](https://doi.org/10.1051/0004-6361/201731961)), its predecessor.
+NA-SODINN is a supervised deep learning algorithm designed for detecting substellar companions (i.e. exoplanets, brown dwarfs) in high-contrast imaging (HCI) data, specifically optimized for Angular Differential Imaging (ADI, [Marois et al. 2006](https://iopscience.iop.org/article/10.1086/500401)). It is based on SODINN ([Gomez Gonzalez et al. 2018](https://doi.org/10.1051/0004-6361/201731961)), its predecessor.
 
 The algorithm is described in two papers:
 
@@ -127,9 +128,11 @@ Since a confidence map has no flux or S/N units, the usual 5σ contrast curve do
 ---
 ## Installation
 
-NA-SODINN needs Python 3.10 or 3.11. It was last tested with Python 3.10, TensorFlow 2.19, Keras 3.9 and VIP 1.6.5.
+NA-SODINN needs Python 3.10 or 3.11. It was last tested with Python 3.10, TensorFlow 2.19, Keras 3.9, PyTorch 2.5 and VIP 1.6.5.
 
-The data-driven parts (noise regimes, injections, annular PCA, patches and S/N curves) run on CPU with multiprocessing (`nproc` cores). The training of the ConvLSTM model and the inference run on the GPU when TensorFlow finds one (CUDA on a cluster, [`tensorflow-metal`](https://developer.apple.com/metal/tensorflow-plugin/) on Apple silicon), otherwise on CPU. The detected devices are printed at the start when `verbose=True`.
+The ConvLSTM model comes in two implementations with the same architecture, optimizer and early stopping, one in TensorFlow/Keras (`nasodinn/trainer_tf.py`, the default) and one in PyTorch (`nasodinn/trainer_torch.py`). Only the library of the backend you use needs to be installed. For PyTorch, `pip install -e .[pytorch]` (or `pip install torch`) and set `backend='pytorch'` in `nasodinn`. The trained models are saved as `.keras` or `.pt` files and are loaded back with `load_trained_model`.
+
+The data-driven parts (noise regimes, injections, annular PCA, patches and S/N curves) run on CPU with multiprocessing (`nproc` cores). The training of the ConvLSTM model and the inference run on the GPU when the backend finds one (CUDA on a cluster, [`tensorflow-metal`](https://developer.apple.com/metal/tensorflow-plugin/) or MPS on Apple silicon), otherwise on CPU. The detected devices are printed at the start when `verbose=True`.
 
 ```bash
 git clone https://github.com/kanti92/NA-SODINN.git
@@ -193,7 +196,8 @@ python launch_nasodinn.py --dir-cube /path/to/target --save-dir /path/to/results
 | `nasodinn/estimator_regimes.py` | noise-regime estimation with PCA-pmaps (normality tests on rolling annuli across the PCA space) |
 | `nasodinn/estimator_fluxes.py` | flux range of the fake companions of each annulus for a target S/N range |
 | `nasodinn/generator.py` | training set, injections, patch sequences, S/N curves and data augmentation |
-| `nasodinn/trainer.py` | the ConvLSTM network and its training (Keras) |
+| `nasodinn/trainer_tf.py` | the ConvLSTM network and its training in TensorFlow/Keras (default backend) |
+| `nasodinn/trainer_torch.py` | the same network and training in PyTorch (`backend='pytorch'`) |
 | `nasodinn/predictor.py` | inference over the field of view and confidence map |
 | `nasodinn/thresholder.py` | F1-score detection thresholds per annulus and binary detection map |
 | `nasodinn/contrast.py` | completeness-based contrast curves |
