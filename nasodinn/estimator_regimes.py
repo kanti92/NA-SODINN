@@ -1,9 +1,12 @@
+#! /usr/bin/env python
+
+__author__ = "Carles Cantero Mitjans"
+__all__ = ['estimate_regimes']
 
 import numpy as np
 import pandas as pd
 import vip_hci as vip
 import matplotlib.pyplot as plt
-from vip_hci.config.utils_conf import pool_map, iterable
 from joblib import Parallel, delayed
 import scipy
 from .utils import normality_test, mproc_compute_rescube, compute_fwhm, pca_space
@@ -11,6 +14,7 @@ import os
 import imageio
 import datetime
 import time
+
 
 class estimate_regimes:
 
@@ -104,23 +108,11 @@ class estimate_regimes:
                                     round(self.minsep*self.fwhm), 
                                     round(self.cube[0].shape[0]/2)-self.fwhm, 
                                     self.variance, self.nfr_seq)
-            
-        '''
-        newvar = np.copy(self.variance)
-        while len(self.pclist)<self.nfr_seq: 
-            newvar = newvar+0.002
-            self.pclist = pca_space(self.cube, 
-                                    round(self.minsep*self.fwhm), 
-                                    round(self.cube[0].shape[0]/2)-self.fwhm, 
-                                    newvar, self.nfr_seq)'
-        '''
-        
+
 
 
 
     def resels_annulus(self, sens='clock', plot=True):
-
-        
 
         px, py = self.xy
         cy, cx = vip.var.frame_center(self.frame)
@@ -150,7 +142,7 @@ class estimate_regimes:
 
         # Compute the value of the central pixel of each circular aperture in the annulus
         self.resel_values_ann = []
-        for j in range(nresels-1):
+        for j in range(nresels):
             pixval = self.frame[round(self.resel_xx_ann[j])][round(self.resel_yy_ann[j])]
             self.resel_values_ann.append(pixval)
 
@@ -209,12 +201,10 @@ class estimate_regimes:
            
             lw=i+1
             resels_rollann = []
-            #print('annulus=',i+1)
             while len(resels_rollann)<self.min_aper_rollann:                
                 resels_rollann = resels_rollann + self.list_resels[j]
-                #print('j='+str(j)+' nresels='+str(len(resels_rollann)))
 
-                # Si estem al ultim annulus
+                # Last annulus of the frame: stop even if the rolling annulus is not complete
                 if j==len(self.annulus)-1 and len(self.list_resels[j])<self.min_aper_rollann:
                     j+=1
                     break
@@ -275,21 +265,18 @@ class estimate_regimes:
             plt.xticks(ticks=np.arange(0,len(self.rolling_annulus_labels)), 
                         labels=self.rolling_annulus_labels, rotation = 45, fontsize=17)
             plt.yticks(fontsize=17)
-            #plt.grid(alpha=0.4)
             
             plt.subplot(1, 3, 2)
             plt.plot(skew_fr, markersize=11, color='red', alpha=0.07)
             plt.xticks(ticks=np.arange(0,len(self.rolling_annulus_labels)), 
                         labels=self.rolling_annulus_labels, rotation = 45, fontsize=17)
             plt.yticks(fontsize=17)
-            #plt.grid(alpha=0.4)
             
             plt.subplot(1, 3, 3)
             plt.plot(ekur_fr, color='blue', markersize=11, alpha=0.07)
             plt.xticks(ticks=np.arange(0,len(self.rolling_annulus_labels)), 
                         labels=self.rolling_annulus_labels, rotation = 45, fontsize=17)
             plt.yticks(fontsize=17)
-            #plt.grid(alpha=0.4)
 
         var_rescube_avg  = np.mean(var_rescube, axis=0)
         skew_rescube_avg = np.mean(skew_rescube, axis=0)
@@ -304,8 +291,6 @@ class estimate_regimes:
                  markerfacecolor='g', markeredgewidth=3, linewidth=2)
         plt.legend(fontsize=15)  
         plt.yscale('log')
-        #plt.ylim(0,10000)
-        #plt.yticks(ticks=[-1000,-100,-10,0,10])
         plt.xlim(0, len(self.rolling_annulus_labels)-1)
         plt.xlabel(r'Rolling annulus ($\lambda/D$)', fontsize=22)
         plt.ylabel('Variance', fontsize=22)
@@ -319,7 +304,6 @@ class estimate_regimes:
         plt.plot(skew_rescube_avg, color='k', label='mean', marker='o', markersize=9, 
                  markerfacecolor='r', markeredgewidth=3, linewidth=2)
         plt.yscale('symlog')
-        #plt.ylim(-10,10)
         plt.xlim(0, len(self.rolling_annulus_labels)-1)
         plt.yticks(ticks=[-10,-1,0,1, 10])
         plt.xlabel(r'Rolling annulus ($\lambda/D$)', fontsize=22)
@@ -357,28 +341,7 @@ class estimate_regimes:
             plt.close()
 
 
-    def compute_cevr(self, cevr=0.9):
-
-        self.cevr_curve=[]
-        for roll in self.rolling_annulus_labels: 
-            if '-' in roll:
-                inn=int(roll.split("-")[0])
-                out=int(roll.split("-")[1])
-            else:
-                inn=int(roll)
-                out=int(roll)
-
-            test = vip.psfsub.svd.SVDecomposer(self.cube, mode='annular', 
-                                               inrad=(inn*self.fwhm)-(self.fwhm/2), 
-                                               outrad=(out*self.fwhm)+(self.fwhm/2), 
-                                               svd_mode='lapack', scaling='temp-standard', 
-                                               scale_list=None, verbose=False)
-            x = test.get_cevr(ncomp_list=self.pclist, plot=False, plot_save=False, 
-                              plot_truncation=None)
-            self.cevr_curve.append(x.loc[x.cevr>=cevr].iloc[0].ncomp)
-
-
-    def compute_pcapmap(self, test_list=['sw', 'ak', 'li', 'ad'], gif=False):
+    def compute_pcapmap(self, test_list=('sw', 'ak', 'li', 'ad'), gif=False):
         pmaps=[]
         for n in range(self.niter):
             pmap=[]
@@ -398,8 +361,10 @@ class estimate_regimes:
 
             pmaps.append(np.array(pmap))
 
+        # Cumulative harmonic mean of the p-maps along the iterations. The last element 
+        # uses all the iterations.
         self.m=[]
-        for i in range(2,len(pmaps)):
+        for i in range(1,len(pmaps)+1):
             mean_map = scipy.stats.hmean(pmaps[0:i])
             self.m.append(mean_map)
 
@@ -432,7 +397,7 @@ class estimate_regimes:
             plt.xticks(ticks= np.arange(0, len(self.rolling_annulus_labels), 1), 
                        labels=self.rolling_annulus_labels, rotation=45, fontsize=6)
             plt.yticks(ticks=np.arange(0, len(self.pclist),1), 
-                       labels=np.arange(1, self.pclist[-1]+1,2), fontsize=6, rotation = 0)
+                       labels=self.pclist, fontsize=6, rotation = 0)
 
             # Star indicators
             x, y = (0, 0)
@@ -450,33 +415,22 @@ class estimate_regimes:
                 x=0
                     
             # create file name and append it to a list
-            filename = 'm_'+str(1)+'_'+str(i+2)+'.png'
+            folder = self.save if self.save else '.'
+            filename = os.path.join(folder, 'm_1_'+str(i+1)+'.png')
             filenames.append(filename)
             
             plt.legend(loc=2)
-
-            if self.save: 
-                plt.savefig(self.save+filename, bbox_inches='tight', dpi=200)
-            else:
-                plt.savefig('./'+filename, bbox_inches='tight', dpi=200)
+            plt.savefig(filename, bbox_inches='tight', dpi=200)
             plt.close()
 
-        if self.save:    
-            with imageio.get_writer(self.save+'/pca_pmap.gif', mode='I') as writer:
-                for filename in filenames:
-                    image = imageio.imread(self.save+filename)
-                    writer.append_data(image)
-            # Remove files
-            for filename in set(filenames):
-                os.remove(self.save+filename)
-        else:
-            with imageio.get_writer('./pca_pmap.gif', mode='I') as writer:
-                for filename in filenames:
-                    image = imageio.imread('./'+filename)
-                    writer.append_data(image)
-            # Remove files
-            for filename in set(filenames):
-                os.remove('./'+filename)
+        with imageio.get_writer(os.path.join(folder, 'pca_pmap.gif'), mode='I') as writer:
+            for filename in filenames:
+                image = imageio.imread(filename)
+                writer.append_data(image)
+
+        # Remove files
+        for filename in set(filenames):
+            os.remove(filename)
 
 
 
@@ -611,9 +565,7 @@ class estimate_regimes:
 
 
 
-        # self.rescube = pool_map(self.nproc, mproc_compute_rescube,self.cube, self.pa_rev, 
-        #                         self.fwhm, iterable(self.pclist), self.drot, verbose=True)
-        
+        # Multiprocessing: ADI-PCA post-processed frame for each PC (reversed angles)
         self.rescube = Parallel(n_jobs=self.nproc, verbose=0)(
             delayed(mproc_compute_rescube)(self.cube, self.pa_rev, self.fwhm, pc, self.drot)
             for pc in self.pclist
@@ -622,22 +574,14 @@ class estimate_regimes:
         
         self.plot_moments()
         self.compute_pcapmap(gif=self.gif)
-        self.rolling_annulus_labels
-
-        print('Speckle regimes (\u03BB/D)    = ', self.spk_regimes)
-        print('Background regimes (\u03BB/D) = ', str(self.bck_regimes)+'\n')
 
         self.regimes = self.merge_single_element_sublist(self.spk_regimes, self.bck_regimes)
         self.regimes = sorted(self.regimes, key=lambda x: x[0])
-        print('Regimes for generating: ', self.regimes)
 
         end = time.time()
         proc_time = np.round(int(end-start)/60, 2)
-        print('Total execution time: '+str(proc_time)+' min.\n')
-
-
-
-
-
-
-        
+        if self.verbose:
+            print('Speckle regimes (\u03BB/D)    = ', self.spk_regimes)
+            print('Background regimes (\u03BB/D) = ', str(self.bck_regimes)+'\n')
+            print('Regimes for generating: ', self.regimes)
+            print('Total execution time: '+str(proc_time)+' min.\n')

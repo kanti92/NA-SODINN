@@ -6,11 +6,7 @@
 __author__ = "Carles Cantero Mitjans"
 __all__ = ['plot_random_sequences', 
            'read_set', 
-           'snrmap', 
-           'h5_create_file', 
-           'h5_create_group', 
-           'h5_create_dataset', 
-           'h5_fill_dataset']
+           'load_trained_model']
 
 import vip_hci as vip
 import numpy as np 
@@ -20,37 +16,38 @@ import statsmodels.api as sm
 import math
 import os
 import shutil
-from vip_hci.config.utils_conf import pool_map, iterable
 import psutil
 import tensorflow as tf
-import matplotlib.pyplot as plt 
-from photutils.segmentation import detect_sources
-from photutils.detection import find_peaks  
-from skimage.draw import disk
-import h5py
+from joblib import Parallel, delayed
 from tensorflow.keras.models import load_model
 
 
-def mproc_shift(data):
-    return vip.preproc.cube_shift(cube=data[0], shift_x=data[1], shift_y=data[2],
-                                            imlib='opencv', border_mode='reflect', nproc=1)
-
 def mproc_snr(res_cube, fwhm, pc, x, y):
 
-    #return get_snr(res_cube[pc], y, x, fwhm)
     return vip.metrics.snr(res_cube[pc], (x, y), fwhm, plot=False, 
                           verbose=False, exclude_negative_lobes=False, 
                           full_output=False) 
 
 
-
-def mproc_rescube(cube,pa, fwhm, sep, pc):
+def mproc_rescube(cube, pa, fwhm, sep, pc):
 
     return vip.psfsub.pca_annulus(cube, pa, pc, annulus_width=3*fwhm, 
                                         r_guess=sep, imlib='opencv', interpolation='lanczos4', 
                                         nproc=1)
 
 
+def residual_cube(cube, pa, fwhm, sep, pclist, nproc=1):
+
+    '''
+        Annular-PCA residual cube of the annulus centred at 'sep' pixels: one post-processed 
+        frame per principal component in 'pclist'. The PCs are processed in parallel.
+    '''
+
+    res = Parallel(n_jobs=nproc, verbose=0)(
+        delayed(mproc_rescube)(cube, pa, fwhm, sep, pc)
+        for pc in pclist
+    )
+    return np.array(res)
 
 
 def mproc_crop(res_cube, psize, x, y):
@@ -61,18 +58,6 @@ def mproc_crop(res_cube, psize, x, y):
         return np.zeros((res_cube.shape[0], psize, psize))
     return vip.preproc.cube_crop_frames(res_cube, size=psize, 
                                         xy=(x,y), verbose=False)
-
-def get_snr(frame, y, x, fwhm):
-    yy, xx = disk((y, x), fwhm / 2.)
-    res = [vip.metrics.snr(frame, (x_, y_), fwhm, plot=False, verbose=False,
-               exclude_negative_lobes=False, 
-               full_output=True) for y_, x_
-           in zip(yy, xx)]
-    snr_pixels = np.array(res, dtype=object)[:, -1]
-    # mean of the integrated fluxes (shifting the aperture)
-    return np.mean(snr_pixels)
-
-
 
 
 def mproc_crop_rescube(res_cube, fwhm, pclist, psize, x, y):
@@ -93,6 +78,49 @@ def mproc_crop_rescube(res_cube, fwhm, pclist, psize, x, y):
     return [np.array(mlar_seq), np.array(snr_curve)]
 
 
+def mproc_crop_rescube_chunk(res_cube, fwhm, pclist, psize, x, y):
+
+    '''
+        Function used only for multiprocessing. Patch sequences and S/N curves of a 
+        chunk of pixels.
+    '''
+
+    return [mproc_crop_rescube(res_cube, fwhm, pclist, psize, xi, yi) for xi, yi in zip(x, y)]
+
+
+def annulus_samples(res_cube, fwhm, pclist, psize, x, y, nproc=1):
+
+    '''
+        Patch sequences (MLAR) and S/N curves of a list of pixels (x, y) of a residual cube. 
+        The pixels are split in 'nproc' chunks processed in parallel (one copy of the 
+        residual cube per chunk). It returns two arrays with shapes 
+        (npixels, npcs, psize, psize) and (npixels, npcs).
+    '''
+
+    x, y = np.asarray(x), np.asarray(y)
+    nchunks = max(1, min(nproc, len(x)))
+    chunks = np.array_split(np.arange(len(x)), nchunks)
+    res = Parallel(n_jobs=nproc, verbose=0, max_nbytes=None)(
+        delayed(mproc_crop_rescube_chunk)(res_cube, fwhm, pclist, psize, x[c], y[c])
+        for c in chunks
+    )
+    res = [row for chunk in res for row in chunk]
+    mlar = np.array([row[0] for row in res])
+    snr  = np.array([row[1] for row in res])
+    return mlar, snr
+
+
+def patch_fits(x, y, psize, frame_shape):
+
+    '''
+        Mask of the pixels (x, y) whose square patch of 'psize' pixels fits inside the frame.
+    '''
+
+    ny, nx = frame_shape
+    half = psize // 2
+    x, y = np.asarray(x), np.asarray(y)
+    return ((x - half) >= 0) & ((x + half) < nx) & ((y - half) >= 0) & ((y + half) < ny)
+
 
 def mproc_compute_snr(cube, psf, pa, pxscale, fwhm, pc_eval, data, mode):
     
@@ -102,7 +130,6 @@ def mproc_compute_snr(cube, psf, pa, pxscale, fwhm, pc_eval, data, mode):
     '''
     d, t, f = data
 
-    
     syntcube, yx = vip.fm.cube_inject_companions(cube, psf, pa, flevel=f, plsc=pxscale, 
                                                  rad_dists=d, theta=t, full_output=True, 
                                                  verbose=False)
@@ -116,38 +143,25 @@ def mproc_compute_snr(cube, psf, pa, pxscale, fwhm, pc_eval, data, mode):
                                       radius_int=(d-1.3*fwhm), imlib='opencv', mode='annular',
                                       interpolation='lanczos4', nproc=1)
 
-
     x = yx[0][1]
     y = yx[0][0]
     
     snr = vip.metrics.snr(frame, (x, y), fwhm, plot=False, verbose=False, 
                           exclude_negative_lobes=False, full_output=False)
-    
-    '''
-    yy, xx = disk((y, x), fwhm)
-    res = [vip.metrics.snr(frame, (x_, y_), fwhm, plot=False, verbose=False,
-               exclude_negative_lobes=False, 
-               full_output=True) for y_, x_
-           in zip(yy, xx)]
-    snr_pixels = np.array(res, dtype=object)[:, -1]
-    snr= np.mean(snr_pixels)
-    '''
 
     return [x, y, d, t, f, snr] 
 
 
 def mproc_compute_rescube_injection(cube, pa, psf, pxscale, fwhm, pclist, rad, 
-                                    flux_range, x, y, cx, cy):
+                                    flux, x, y, cx, cy):
     
     '''
         Function used only for multiprocessing. It is used for
         computing the residual cube of processed frames 
-        with annular PCA after injecting companions
+        with annular PCA after injecting a companion of flux 'flux' at (x, y).
     '''
     
     d, th = vip.var.cart_to_pol(x, y, cx=cx, cy=cy, astro_convention=False)
-    
-    flux  = np.random.uniform(flux_range[0],flux_range[1],1)[0]
 
     syntcube, _ = vip.fm.cube_inject_companions(cube, psf, pa, flevel=flux, plsc=pxscale, 
                                                  rad_dists=d, theta=th, full_output=True, 
@@ -164,6 +178,19 @@ def mproc_compute_rescube_injection(cube, pa, psf, pxscale, fwhm, pclist, rad,
     return res_cube
 
 
+def mproc_cplus_sample(cube, pa, psf, pxscale, fwhm, pclist, rad, flux, psize, x, y, cx, cy):
+
+    '''
+        Function used only for multiprocessing. One C+ sample: injection at (x, y), 
+        annular-PCA residual cube, patch sequence and S/N curve. Cropping inside the 
+        worker keeps only the patch in memory instead of the full residual cube.
+    '''
+
+    res_cube = mproc_compute_rescube_injection(cube, pa, psf, pxscale, fwhm, pclist, rad, 
+                                               flux, x, y, cx, cy)
+    return mproc_crop_rescube(res_cube, fwhm, pclist, psize, x, y)
+
+
 def mproc_compute_rescube(cube, pa, fwhm, pc, drot):
     """
         Function used only for multiprocessing. It is used to 
@@ -178,6 +205,12 @@ def mproc_compute_rescube(cube, pa, fwhm, pc, drot):
 
 
 def pca_space(cube, inrad, outrad, variance, nframes):
+
+    """
+        List of principal components, from 1 to the PC that explains 'variance' of the 
+        annulus between 'inrad' and 'outrad', with at most 'nframes' elements.
+    """
+
     svd = vip.psfsub.SVDecomposer(cube, 'annular', inrad, outrad, verbose=False)
     pc = svd.cevr_to_ncomp(cevr=variance)
 
@@ -186,13 +219,15 @@ def pca_space(cube, inrad, outrad, variance, nframes):
     else:
         step=1
 
-    return np.arange(1,pc-step, step)
+    return np.arange(1, pc+1, step)
 
 
 def normalize(array, mode='slice'):
 
     '''
-        Function used for normalizing MLAR samples given a mode.
+        Function used for normalizing MLAR samples given a mode. Each slice (or sample) is 
+        shifted to a minimum of zero and divided by its maximum. Constant slices are left 
+        at zero.
     '''
     
     n1, n2, n3, n4 = array.shape
@@ -205,9 +240,10 @@ def normalize(array, mode='slice'):
     else:
         raise RuntimeError('Normalization mode not recognized')
 
-    minvec = np.abs(np.min(array_reshaped, axis=1))
-    array_reshaped += minvec[:, np.newaxis]
+    minvec = np.min(array_reshaped, axis=1)
+    array_reshaped -= minvec[:, np.newaxis]
     maxvec = np.max(array_reshaped, axis=1)
+    maxvec[maxvec == 0] = 1
     array_reshaped /= maxvec[:, np.newaxis]
     return array_reshaped.reshape(n1,n2,n3,n4)
 
@@ -296,44 +332,6 @@ def ensure_folders(folder_name):
         os.makedirs(os.path.join(folder_name, sub), exist_ok=True)
 
 
-
-def compute_snrmap(frame, fwhm, nproc=1):
-    return vip.metrics.snrmap(frame, fwhm, nproc=nproc,verbose=False) 
-
-def compute_ppf(cube, pa, fwhm, mode='pca', pc=5, drot=1, imlib='opencv'):
-    if mode=='medsub':
-        return vip.psfsub.median_sub(cube, pa, fwhm=fwhm, radius_int=fwhm, asize=fwhm, 
-                                     verbose=False)
-    elif mode=='fpca':
-        return vip.psfsub.pca(cube, pa, ncomp=pc, imlib=imlib, nproc=1, delta_rot=drot, 
-                              verbose=False)
-    elif mode=='apca':
-        return vip.psfsub.pca_annular(cube, pa, radius_int=2*fwhm, fwhm=fwhm, asize=fwhm, 
-                                      delta_rot=drot,
-                                      ncomp=pc, nproc=1, imlib=imlib, verbose=False)
-    elif mode=='nmf':
-        return vip.psfsub.nmf(cube,pa,pc,delta_rot=drot,fwhm=fwhm,verbose=False)
-    elif mode=='anmf':
-        return vip.psfsub.nmf_annular(cube,pa, radius_int=2*fwhm, fwhm=fwhm, asize=fwhm, 
-                                      delta_rot=1, ncomp=5, imlib=imlib, verbose=False)
-    else:
-        print('Wrong mode!')
-        
-def snrmap(cubes, pas, fwhms, mode='pca', pc=5, drot=1, imlib='opencv', nproc=5):
-    if not isinstance(cubes, list):
-        ppf    = compute_ppf(cubes, pas, fwhms, mode, pc, drot, imlib)
-        snrmap = compute_snrmap(ppf, fwhms, nproc)
-        return snrmap
-    else:
-        print('# cubes = ',len(cubes))
-        if len(pas)==len(cubes) and len(fwhms)==len(cubes):
-            res = pool_map(nproc, compute_ppf, iterable(cubes), iterable(pas), 
-                           iterable(fwhms), mode, pc, drot, imlib)
-            res = pool_map(nproc, compute_snrmap, iterable(res), iterable(fwhms))
-        else:
-            print('pas or fwhms do not have same number od cases as cubes')
-        return res
-
 def read_set(foldername, cube_crop_size=300, psf_crop_size=20, drop=False):
 
     cube = vip.fits.open_fits(foldername+'cube', verbose = False)
@@ -342,7 +340,7 @@ def read_set(foldername, cube_crop_size=300, psf_crop_size=20, drop=False):
         nframes = cube.shape[0]
         ind = np.arange(0,nframes,drop)
         cube = cube[ind]
-        print('Cube has been reduce. New shape: ', cube.shape)
+        print('Cube has been reduced. New shape: ', cube.shape)
 
     pa = []
     with open(foldername+'pa.txt', 'r') as file:
@@ -366,16 +364,13 @@ def save_parameters_to_file(parameters, filename):
             f.write(f"{key}: {value}\n")
                 
 
-
 def print_system_info():
     cpu_info = f"Cores= {psutil.cpu_count(logical=False)}, Threads= {psutil.cpu_count()}"
-    gpu_devices = tf.config.experimental.list_physical_devices('GPU')
+    gpu_devices = tf.config.list_physical_devices('GPU')
     if gpu_devices:
-        print("GPU:")
-        for gpu in gpu_devices:
-            gpu_info = f"    Name: {gpu.name}, Compute Capability: {tf.test.gpu_device_name()}"
+        gpu_info = ', '.join(gpu.name for gpu in gpu_devices)
     else:
-            gpu_info = 'Not detected'
+        gpu_info = 'Not detected'
 
     print('\nPhysical devices detected\n-------------------------')
     print('CPU: '+cpu_info)
@@ -383,123 +378,8 @@ def print_system_info():
     print('\n')
 
 
-def binary_maps(detmap, thr):
-    segments  = detect_sources(detmap, thr, 1, connectivity=4)
-    coords=[]
-    if segments:
-        binmap = (segments.data != 0)
-        table_peaks = find_peaks(detmap, thr)
-        for i in range(len(table_peaks)):
-            x=table_peaks[i]['x_peak']
-            y=table_peaks[i]['y_peak']
-            coords.append((x,y))
-    else:
-        binmap = np.zeros_like(detmap)
-    
-    label = 'Model confidence: '+str(int(thr*100))+' %'
-    return binmap, label, coords
-
-def h5_create_file(h5name):
-        with h5py.File(h5name, "a") as f:
-            pass 
-
-def h5_create_group(h5name, name, where='/'):
-    path = where + name
-    with h5py.File(h5name, "a") as f:
-        if path in f:
-            del f[path] 
-        f.create_group(path)
-
-def h5_create_dataset(h5name, where, name, shape, maxshape):
-    path = where + name
-    with h5py.File(h5name, "a") as f:
-        if path in f:
-            del f[path] 
-        
-        f.create_dataset(path, shape, maxshape=maxshape, 
-                            chunks=True, dtype=float)
-        
-def h5_fill_dataset(h5name, where, dataset_name, data, mode, reshape=False):
-    path = where + dataset_name
-    with h5py.File(h5name, "a") as f:
-        if mode=='mlar':
-            if reshape:
-                f[path].resize((f[path].shape[0] + 1, 
-                                data.shape[0], 
-                                data.shape[1], 
-                                data.shape[2],
-                                1))
-            else:
-                f[path].resize((f[path].shape[0] + 1, 
-                                data.shape[0], 
-                                data.shape[1], 
-                                data.shape[2]))
-        
-
-            f[path][-1:] = data
-
-        if mode=='snr':
-            if reshape:
-                f[path].resize((f[path].shape[0] + 1,))
-            else:
-                f[path].resize((f[path].shape[0] + 1, 
-                                data.shape[0]))
-            f[path][-1:] = data
-        if mode=='label':
-            f[path].resize((f[path].shape[0] + 1,))
-            f[path][-1:] = data
-
-
-def get_data_h5(folder, regime=[7,8], set='train', group=None, plot='mlar', n=20, print_label=False):
-    file = h5py.File(folder+'/Models/data.h5')
-    print(file.keys())
-    inn = str(regime[0])
-    out = str(regime[1])
-
-    mlar   = np.array(file['reg_'+inn+'_'+out+'/mlar_'+set])
-    snr    = np.array(file['reg_'+inn+'_'+out+'/snr_'+set])
-    label  = np.array(file['reg_'+inn+'_'+out+'/labels_'+set])
-
-    if group=='c+':
-        idx_cplus  = [index for index, value in enumerate(label) if value == 1]
-        mlar  = mlar[idx_cplus]
-        snr   = snr[idx_cplus]
-        label = label[idx_cplus]
-
-    elif group=='c-':
-        idx_cminus = [index for index, value in enumerate(label) if value == 0]
-        mlar  = mlar[idx_cminus]
-        snr   = snr[idx_cminus]
-        label = label[idx_cminus]
-    
-    else:
-        pass
-
-    if plot:
-        for i in range(n):
-            if plot=='mlar' or plot=='all':
-                plot_frames(mlar[i])
-            if plot=='snr'or plot=='all':
-                plt.figure(dpi=50)
-                plt.plot(snr[i], marker='o')
-                plt.ylabel('S/N')
-                plt.xlabel('PCs')
-                plt.show()
-            if print_label==True or plot=='all':
-                print(label[i])
-    
-    return mlar, snr, label
-
-
 def load_trained_model(filename, summary=False):
     model = load_model(filename)
     if summary:
         model.summary()
     return model    
-
-
-   
-                
-  
-    
-

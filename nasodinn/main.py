@@ -3,20 +3,19 @@
 __author__ = "Carles Cantero Mitjans"
 __all__ = ['nasodinn']
 
+import random
 import vip_hci as vip
 from hciplot import plot_frames
-import matplotlib.pyplot as plt 
 import numpy as np 
+import tensorflow as tf
 from .estimator_regimes import estimate_regimes
 from .generator import generate
 from .trainer import train
 from .predictor import predict 
 from .contrast import contrast_curve
 from .thresholder import detection_threshold
-from .utils import (compute_fwhm, newfolder, ensure_folders, print_system_info, binary_maps,
-                    save_parameters_to_file)
+from .utils import (compute_fwhm, newfolder, ensure_folders, print_system_info, save_parameters_to_file)
 import warnings
-from scipy.interpolate import interp1d
 warnings.filterwarnings("ignore")
 
 
@@ -42,14 +41,17 @@ class nasodinn:
             proper frame alignment,...).
         pa : list of floats
             List of parallactic angles associated with the ADI sequence.
-        psf : numpy 2D array
+        psfn : numpy 2D array
             Instrumental Point Spread Function (PSF). It must be normalized.
         pxscale : float
             Pixel scale (in arcseconds) of the instrument.
+        psf : numpy 2D array
+            Non-normalized PSF. Needed for the contrast curve (estimate_contrast=True).
         pc_range : list
             List of three integers defining the PCA space. The first integer is the first 
-            principal component (PC), the second integer the last PC, and the third integer the 
-            spacing between PCs. Default is pc_range=[1, 12, 1].
+            principal component (PC), the second integer the last PC (excluded), and the third 
+            integer the spacing between PCs. If False, the PCs are chosen from the variance 
+            explained in each regime (maxvar, nfr_seq).
         snr_range : list
             List of two integers defining the desired S/N range of injections. 
             Default is S/N=[1,3].
@@ -69,7 +71,7 @@ class nasodinn:
             Significance threshold to reject the null hypothesis (data is normally distributed).
         train_size : float
             Rate of generated samples assigned to the training set. The rest will be for 
-            the validation set. Default is 0.7.
+            the validation set. The split is done before the data augmentation. Default is 0.7.
         max_epochs : integer
             Maximum number of epochs for the training. Default is 15.
         batch_size : integer
@@ -96,18 +98,37 @@ class nasodinn:
             Default is da_rot_rate=0.2.
         foldername : string
             Folder where results will be saved.
+        thr_range : tuple
+            (first, last, step) of the grid of thresholds for the F1 analysis.
+        thr_ninj_ann : integer
+            Number of synthetic cubes per annulus for the F1 analysis.
+        apply_threshold : boolean
+            If True, the predictor also estimates the F1 thresholds and the binary maps.
+        estimate_contrast : boolean
+            If True, run() ends with the completeness-based contrast curve (slow).
+        seed : integer
+            Seed of the random generators (numpy, Python and TensorFlow), set once at the 
+            construction. With the same seed and the same sequence of calls the results are 
+            reproducible. Default is None (no seed).
     """
 
     def __init__(self, cube, pa, psfn, pxscale, psf=None, patch_size=2, pc_range=False, 
-                 snr_range=[1,3], pceval=1, nseq_ann=100, ninj=300, train_size=0.7, 
+                 snr_range=(1,3), pceval=1, nseq_ann=100, ninj=300, train_size=0.7, 
                  batch_size=120, max_epochs=20, patience=3, mindelta=0.001, lrate=0.003, 
                  maxvar=0.95, nfr_seq=12, da_rot_rate = 0.3, da_avg_rate = 0.5, da_shf_rate = 0.2, 
                  niter=200, minsep=2, add_snr=True, min_aper_rollann=100, alpha=0.01, thr_range=(0.05,1,0.01),
-                 thr_ninj_ann=20, foldername=False, h5file=False, fwhm=False, thr_cc=0.85, npix_eval=1, save_gif=False, 
+                 thr_ninj_ann=20, foldername=False, fwhm=False, thr_cc=0.85, npix_eval=1, save_gif=False, 
                  eval_mode='pca', completeness=0.9, n_fc=20, estimate_contrast=False, max_npeaks=4, apply_threshold=False,
                  imlib='opencv', interpolation='lanczos4', svd_mode='lapack', filename='Unknown',
                  targetname='Unknown', filter='Unknown', instrument='Unknown', obsdate='Unknown', 
-                 verbose=False, nproc=8):
+                 seed=None, verbose=False, nproc=8):
+
+        # Seed of the random generators
+        self.seed = seed
+        if seed is not None:
+            random.seed(seed)
+            np.random.seed(seed)
+            tf.random.set_seed(seed)
     
 
         # Checking ADI cube
@@ -164,9 +185,8 @@ class nasodinn:
                 raise ValueError("Invalid psf: It is not a 2D array")
             if np.isnan(psf).any():
                 raise ValueError("Invalid psf: It contains NaN values")
-
-                
-            
+        if estimate_contrast and psf is None:
+            raise ValueError("The contrast curve needs the non-normalized PSF (psf)")
 
         # Checking pixel-scale
         if not isinstance(pxscale, (float, np.floating)):
@@ -221,7 +241,7 @@ class nasodinn:
             self.ninj = ninj
 
         # Checking the S/N range
-        if not isinstance(snr_range, list): 
+        if not isinstance(snr_range, (list, tuple)): 
             raise ValueError("Invalid snr_range: It is not a list of two non-negative integers")
         elif len(snr_range) != 2:
             raise ValueError("Invalid snr_range: It is not a list of two non-negative integers")
@@ -231,7 +251,7 @@ class nasodinn:
             if not snr_range[0] < snr_range[1]:
                 raise ValueError("Invalid snr_range: The first element is not smaller")
             else:    
-                self.snr_range = snr_range
+                self.snr_range = list(snr_range)
 
         # Checking the PC at which the S/Ns are computed when estimating flux ranges
         if not isinstance(pceval, int) or pceval <= 0:
@@ -250,9 +270,9 @@ class nasodinn:
         # Checking the number of epochs for training
         if not isinstance(max_epochs, int) or max_epochs <= 0:
             raise ValueError("Invalid max_epochs: It is not a positive integer")
-        elif max_epochs < 5:
-            raise ValueError("Warning: You are considering a low number of epochs.")
         else:
+            if max_epochs < 5:
+                print("Warning: You are considering a low number of epochs.")
             self.max_epochs = max_epochs
 
         # Checking the sixe of the batch for training
@@ -316,7 +336,6 @@ class nasodinn:
 
         self.minsep         = minsep
         self.gif            = save_gif
-        self.h5file         = h5file
         self.eval_mode      = eval_mode
         self.svd_mode       = svd_mode
         self.imlib          = imlib
@@ -372,15 +391,19 @@ class nasodinn:
          )
         else:
             self.generate = generate(self.cube, self.pa, self.psfn, self.pxscale, self.regime, 
-                                     self.patch_size, self.pc_range, self.maxvar, self.nfr_seq, 
-                                     self.snr_range, self.pceval, self.nseq_ann, self.ninj, 
-                                     self.da_rot_rate, self.da_avg_rate, self.da_shf_rate, 
-                                     self.fwhm, self.foldername, self.h5file, self.eval_mode, 
-                                     self.minsep, debug, self.verbose, self.nproc)
+                                     patch_size=self.patch_size, pc_range=self.pc_range, 
+                                     variance=self.maxvar, nframes=self.nfr_seq, 
+                                     snr_range=self.snr_range, pceval=self.pceval, 
+                                     nseq_ann=self.nseq_ann, ninj=self.ninj, 
+                                     da_rot_rate=self.da_rot_rate, da_avg_rate=self.da_avg_rate, 
+                                     da_shf_rate=self.da_shf_rate, train_size=self.train_size, 
+                                     fwhm=self.fwhm, save=self.foldername, eval_mode=self.eval_mode, 
+                                     minsep=self.minsep, debug=debug, verbose=self.verbose, 
+                                     nproc=self.nproc)
         
         self.generate.run()
         
-        if self.generate.mlar_cp.shape[2] is not self.patch_size:
+        if self.generate.mlar_cp.shape[2] != self.patch_size:
             self.patch_size = self.generate.mlar_cp.shape[2]
             print('Patch size has been changed to '+str(self.generate.mlar_cp.shape[2]))
     
@@ -389,26 +412,20 @@ class nasodinn:
 
 
     def train_model(self):
-        if self.foldername is False:
-            self.train = train(self.pc_range, self.patch_size, self.train_size, self.max_epochs, 
-                               self.batch_size, self.patience, self.mindelta, self.lrate, 
-                               self.add_snr, self.h5file, self.foldername, self.regime,  
-                               self.generate.mlar_cp, self.generate.mlar_cm, self.generate.snr_cp, 
-                               self.generate.snr_cm, self.verbose)
-            
-
-        else:
-            if self.h5file:
-                self.train = train(self.pc_range, self.patch_size, self.train_size, 
-                                self.max_epochs, self.batch_size, self.patience, 
-                                self.mindelta, self.lrate, self.h5file, self.foldername+'/Models', 
-                                self.regime, self.verbose)
-            else:
-                self.train = train(self.pc_range, self.patch_size, self.train_size, self.max_epochs, 
-                                   self.batch_size, self.patience, self.mindelta, self.lrate, 
-                                   self.add_snr, self.h5file, self.foldername+'/Models', 
-                                   self.regime, self.generate.mlar_cp, self.generate.mlar_cm,
-                                   self.generate.snr_cp, self.generate.snr_cm, self.verbose)
+        savemodel = self.foldername+'/Models' if self.foldername else False
+        self.train = train(self.pc_range, self.patch_size, max_epochs=self.max_epochs, 
+                           batch_size=self.batch_size, patience=self.patience, 
+                           mindelta=self.mindelta, lrate=self.lrate, add_snr=self.add_snr, 
+                           savemodel=savemodel, regime=self.regime, 
+                           mlar_cp_train=self.generate.mlar_cp_train, 
+                           mlar_cm_train=self.generate.mlar_cm_train, 
+                           snr_cp_train=self.generate.snr_cp_train, 
+                           snr_cm_train=self.generate.snr_cm_train, 
+                           mlar_cp_valid=self.generate.mlar_cp_valid, 
+                           mlar_cm_valid=self.generate.mlar_cm_valid, 
+                           snr_cp_valid=self.generate.snr_cp_valid, 
+                           snr_cm_valid=self.generate.snr_cm_valid, 
+                           verbose=self.verbose)
         self.train.run()
         self.model = self.train.model
 
@@ -458,7 +475,7 @@ class nasodinn:
         self.contrast = contrast_curve(self.cube, (-1)*self.pa, self.psf, self.psfn, self.model, 
                                        self.ini_flux , self.common_annulus_regime, self.fwhm, self.pxscale, 
                                        self.detmap, self.patch_size, self.maxvar, self.nfr_seq, 
-                                       self.pc_range, self.completeness, self.n_fc, self.opt_thr, 
+                                       self.pc_range, self.completeness, self.n_fc, self.optthr, 
                                        self.foldername, self.nproc)
         self.contrast.run()
     
@@ -491,6 +508,7 @@ class nasodinn:
                       'Significance threshold': self.alpha,
                       'Number of different resel arrangements per rolling annulus': self.niter,
                       'Save PCA-pmap gif': self.gif,
+                      'Seed': self.seed,
                       'Number of injection/ann at estimating fluxes': self.ninj,
                       'S/N of injection computed through': self.eval_mode,
                       'S/N range of injections': self.snr_range,
@@ -501,7 +519,6 @@ class nasodinn:
                       'Augmentation rate for average': self.da_avg_rate,
                       'Augmentation rate for rotation': self.da_rot_rate,
                       'Augmentation rate for shift': self.da_shf_rate,
-                      'Save training in H5file': self.h5file,
                       'Train size rate': self.train_size,
                       'Batch size': self.batch_size,
                       'Maximum number of training epochs': self.max_epochs,
@@ -579,7 +596,6 @@ class nasodinn:
             print('Threshold FDR map FITS saved!')
     
 
-            centre = (self.detmap.shape[1]/2,self.detmap.shape[1]/2)
             plot_frames(self.detmap_masked, cmap='viridis', vmin=0, vmax=1, top_colorbar=True, 
                         colorbar_label='Exoplanet detection confidence', colorbar_label_size=11, 
                         pxscale=self.pxscale,colorbar_ticksize=10, show_center=True, 
@@ -613,7 +629,7 @@ class nasodinn:
                                             delta_rot=self.drot,fwhm=self.fwhm, asize=self.fwhm, 
                                             ncomp=[4,6,8,10,12,14,16,18,20, 25, 30, 35], 
                                             imlib='opencv', interpolation='lanczos4', 
-                                            verbose=False, nproc=5)
+                                            verbose=False, nproc=self.nproc)
 
             ls = ['4 PCs', '6 PCs', '8 PCs',
                 '10 PCs', '12 PCs', '14 PCs',
@@ -661,15 +677,6 @@ class nasodinn:
                         self.detections_xy_data)
 
 
-                #for i in range(len(self.detections_mlar_data)):
-                #    lab =tuple([f"S/N: {snr:.2f}\nPCs: {pc}" for snr, pc in zip(self.detections_snr_data[i], 
-                #                                                  self.generate.pclist)])
-                #    plot_frames(self.detections_mlar_data[i], vmin=0, vmax=1, label=lab, 
-                #                axis=False, top_colorbar=True, label_size=25, colorbar=False, 
-                #                cmap='viridis',horsp=0.15, dpi=300,
-                #                save=self.foldername+'/Detection_map/detection_'+str(i+1)+'.png')
-
-
         # Compute completeness curve
         if self.estimate_contrast:  
             print("")
@@ -712,11 +719,9 @@ class nasodinn:
 
 
                 self.ini_flux = self.fluxes_regime[self.common_index_regime]
-                print('Initial fluxes: ', str(self.ini_fluxes_contrast))
                 print('Selected flux: ', str(self.ini_flux))
 
                 self.optthr = self.optthr_regime[self.common_index_regime]
-                print('Initial thresholds: ', str(self.opt_thr))
                 print('Selected thresholds: ', str(self.optthr))
 
                 self.compute_contrast_curve()
@@ -725,14 +730,3 @@ class nasodinn:
 
             self.contrast_curve = np.concatenate(self.contrast_curve)
             np.save(self.foldername+'/Detection_map/computed_contrasts.npy', self.contrast_curve)
-
-            #plt.scatter(self.reduced_annulus, self.contrast_curve)
-            #plt.plot(x_new, y_new)
-            #plt.yscale('log')
-            #plt.yticks([10e-2, 10e-3, 10e-4, 10e-5, 10e-6, 10e-7, 10e-8])
-            #plt.ylabel('95% completeness contrast')
-            #plt.xlabel('Angular separation (mas)')
-            #plt.xlim(self.annulus_mas[0], self.annulus_mas[-1])
-            #plt.grid(alpha=0.2)
-            #plt.savefig(self.foldername+'/Detection_map/contrast_curve.png', dpi=300)
-

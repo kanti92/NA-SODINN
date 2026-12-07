@@ -127,7 +127,9 @@ Since a confidence map has no flux or S/N units, the usual 5σ contrast curve do
 ---
 ## Installation
 
-NA-SODINN runs on CPU with Python 3.9 to 3.11. It was last tested with Python 3.10, TensorFlow 2.19, Keras 3.9 and VIP 1.6.5.
+NA-SODINN needs Python 3.10 or 3.11. It was last tested with Python 3.10, TensorFlow 2.19, Keras 3.9 and VIP 1.6.5.
+
+The data-driven parts (noise regimes, injections, annular PCA, patches and S/N curves) run on CPU with multiprocessing (`nproc` cores). The training of the ConvLSTM model and the inference run on the GPU when TensorFlow finds one (CUDA on a cluster, [`tensorflow-metal`](https://developer.apple.com/metal/tensorflow-plugin/) on Apple silicon), otherwise on CPU. The detected devices are printed at the start when `verbose=True`.
 
 ```bash
 git clone https://github.com/kanti92/NA-SODINN.git
@@ -150,6 +152,7 @@ ns = nasodinn(cube, angles, psfn, pxscale, psf=psf,
               thr_ninj_ann=50,         # synthetic cubes per annulus for the F1 thresholds
               apply_threshold=True,
               estimate_contrast=False, # set to True for the completeness contrast curve
+              seed=0,                  # reproducible injections, splits and training
               foldername='results/my_target', nproc=12)
 ns.run()
 ```
@@ -160,11 +163,13 @@ ns.run()
 |---|---|
 | `Regimes/` | figures of the noise-regime analysis |
 | `Injection_fluxes/` | flux ranges used for the injections of each annulus |
-| `Models/` | one trained model per noise regime |
+| `Models/` | one trained model per noise regime (Keras format) |
 | `Detection_map/` | confidence map (`detmap`), threshold map and F1 map (`thrmap_f1`), F1 curves, optimal thresholds, S/N maps |
 | `report.txt` | the parameters of the run |
 
-The steps can also be called one by one (`estimate_noise_regimes`, `generate_training`, `train_model`, `predict_detmap`), as done in the tutorial.
+The steps can also be called one by one (`estimate_noise_regimes`, `generate_training`, `train_model`, `predict_detmap`, `threshold_detmap`), as done in the tutorial.
+
+The samples of each annulus are split into training and validation before the data augmentation, so that no augmented sample shares its parents between the two sets. The model kept after training is the one of the epoch with the best validation accuracy.
 
 Processing one ADI sequence in one band typically takes 10 to 30 hours on 12 CPU cores. It depends mainly on the number of frames and on the contrast curve, which is the slowest step.
 
@@ -174,6 +179,7 @@ Processing one ADI sequence in one band typically takes 10 to 30 hours on 12 CPU
 ```bash
 pip install dawgz
 python launch_nasodinn.py --dir-cube /path/to/target --save-dir /path/to/results --partition batch --cpus 12
+python launch_nasodinn.py --dir-cube /path/to/target --save-dir /path/to/results --partition gpu --cpus 12 --gpus 1
 ```
 
 ## Jupyter notebook tutorial

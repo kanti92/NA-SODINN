@@ -11,7 +11,11 @@ S/N between 2 and 4, principal components from 2 to 30 in steps of two, batches 
 Example:
     python launch_nasodinn.py --dir-cube /path/to/target --save-dir /path/to/results \
         --partition batch --cpus 12 --ram 32GB --time-limit 36:00:00
+
+Add --gpus 1 (and a GPU partition) to train and predict on a GPU.
 """
+
+__author__ = "Carles Cantero Mitjans"
 
 import argparse
 import numpy as np
@@ -156,14 +160,17 @@ def build_nasodinn_job(cube, angles, psfn, pxscale, psf, fwhm, foldername, args)
     in the closure, which is what DAWGZ serializes.
     """
 
+    # Resources of the job. The GPU, if requested, is used by TensorFlow for the training 
+    # and the inference; everything else runs on the CPUs.
+    resources = dict(cpus=args.cpus, ram=args.ram, time=args.time_limit, partition=args.partition)
+    if args.gpus > 0:
+        resources["gpus"] = args.gpus
+
     @job(
-        cpus=args.cpus,
-        ram=args.ram,
-        time=args.time_limit,
-        partition=args.partition,
         output="%x-%j.out",
         error="%x-%j.err",
         name=f"nasodinn_{foldername.split('/')[-1]}",
+        **resources,
     )
     def slurm_job():
         import sys
@@ -200,7 +207,6 @@ def build_nasodinn_job(cube, angles, psfn, pxscale, psf, fwhm, foldername, args)
             thr_range=(0.005, 1, 0.001),
             thr_ninj_ann=50,         # synthetic cubes per annulus, two injections each
             foldername=foldername,
-            h5file=False,
             fwhm=fwhm,
             thr_cc=0.85,
             save_gif=False,
@@ -219,6 +225,7 @@ def build_nasodinn_job(cube, angles, psfn, pxscale, psf, fwhm, foldername, args)
             filter='Unknown',
             instrument='Sphere',
             obsdate='Unknown',
+            seed=0,
             verbose=True,
             nproc=args.cpus,  # all the CPUs requested for the job
         )
@@ -240,6 +247,7 @@ if __name__ == "__main__":
     parser.add_argument("--account",        type=str, default=None,             help="SLURM account")
     parser.add_argument("--partition",      type=str, default=None,             help="SLURM partition")
     parser.add_argument("--cpus",           type=int, default=12,               help="CPUs per job")
+    parser.add_argument("--gpus",           type=int, default=0,                help="GPUs per job (0 = CPU only)")
     parser.add_argument("--ram",            type=str, default="32GB",           help="RAM per job (e.g. '32GB')")
     parser.add_argument("--time-limit",     type=str, default="36:00:00",       help="Time limit per job")
     parser.add_argument("--reverse-angles", action="store_true", default=False, help="Reverse the sign of the parallactic angles")

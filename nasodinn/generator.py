@@ -5,19 +5,13 @@ __all__ = ['generate']
 
 import vip_hci as vip
 import numpy as np 
-from vip_hci.config.utils_conf import pool_map, iterable
 from joblib import Parallel, delayed
 import time
-import h5py
-import matplotlib.pyplot as plt 
 from hciplot import plot_frames
-from sklearn.utils import shuffle
 import datetime
 from .estimator_fluxes import estimate_fluxes
-from .utils import (compute_fwhm, mproc_compute_rescube_injection,
-                    normalize, mproc_crop_rescube, mproc_crop, mproc_snr,
-                    h5_create_file, h5_create_group, h5_create_dataset, 
-                    h5_fill_dataset, pca_space)
+from .utils import (compute_fwhm, mproc_cplus_sample, normalize, annulus_samples, 
+                    residual_cube, patch_fits, pca_space)
 
 
 
@@ -47,6 +41,10 @@ class generate():
         For each image sequence, independently of the class, this code also generates the 
         corresponding S/N curve, which is also used for the training.
 
+        The samples of each annulus are split into a training and a validation set before the 
+        data augmentation, so that an augmented sample (average, rotation or shift) never 
+        shares its parents between the two sets.
+
         The main objective of this class is to generate a highly representative training set for 
         NA-SODINN in the range of selected hyperparameter.
 
@@ -62,8 +60,8 @@ class generate():
             Pixel scale (in arcseconds) of the instrument.
         pc_range : list
             List of three integers defining the PCA space. The first integer is the first principal 
-            component (PC), the second integer the last PC, and the thrird integer the spacing 
-            between PCs.
+            component (PC), the second integer the last PC (excluded), and the third integer the 
+            spacing between PCs.
         regime : list
             List of integers defining the angular separations (in lambda/D units) for flux 
             estimation.
@@ -75,29 +73,44 @@ class generate():
         ninj : integer
             Number of companions to be injected per annulus for flux range estimation. 
             Default is ninj=400.
-        patch_size : float
-            Size of the square patch to crop in lambda/D units.
-        nseq_ann : integer
-            Number of training samples per individual annulus.
+        patch_size : integer
+            Size of the square patch to crop in pixels.
+        nseq_ann : integer or 'auto'
+            Number of training samples per individual annulus. With 'auto' it depends on the 
+            number of pixels of the annulus.
         da_rot_rate : float
-            Rate of augmented samples by rotation. It should be between 0 and 1. 
+            Rate of augmented C- samples by rotation. It should be between 0 and 1. 
             Default is da_rot_rate=0.3.
         da_avg_rate : float
-            Rate of augmented samples by averages. It should be between 0 and 1. 
-            Default is da_rot_rate=0.5.
+            Rate of augmented C- samples by averages. It should be between 0 and 1. 
+            Default is da_avg_rate=0.5.
         da_shf_rate : float
-            Rate of augmented samples by shifts. It should be between 0 and 1. 
-            Default is da_rot_rate=0.2.
+            Rate of augmented C- samples by shifts. It should be between 0 and 1. 
+            Default is da_shf_rate=0.2.
+        train_size : float
+            Rate of samples assigned to the training set. The rest will be for the validation 
+            set. Default is 0.7.
         nproc : integer
             Number of CPU cores for multiprocessing. Default is nproc=1.
         save : string
             Path to save outputs
         """
 
+    # Composition of the C+ class of an annulus, as fractions of nseq_ann: raw injections, 
+    # averages of two injections and rotations (Cantero et al. 2023)
+    cp_raw_rate = 0.6
+    cp_avg_rate = 0.3
+    cp_rot_rate = 0.1
+
+    # A C+ sequence is kept if its S/N reaches cp_snr_max somewhere along the PCA space and 
+    # is above cp_snr_first at the first PC
+    cp_snr_max   = 6
+    cp_snr_first = 1
+
 
     def __init__(self, cube, pa, psf, pxscale, regime, patch_size=2, pc_range=False, variance=0.95, 
-                 nframes=12, snr_range=[1,3], pceval=1, nseq_ann=100, ninj=400, da_rot_rate = 0.3, 
-                 da_avg_rate = 0.5, da_shf_rate = 0.2, fwhm=False, save=False, h5file=False, 
+                 nframes=12, snr_range=(1,3), pceval=1, nseq_ann=100, ninj=400, da_rot_rate = 0.3, 
+                 da_avg_rate = 0.5, da_shf_rate = 0.2, train_size=0.7, fwhm=False, save=False, 
                  eval_mode='pca', minsep=4, debug=False, verbose=True, nproc=8):
 
 
@@ -116,20 +129,19 @@ class generate():
         self.da_rot_rate = da_rot_rate
         self.da_avg_rate = da_avg_rate
         self.da_shf_rate = da_shf_rate
+        self.train_size  = train_size
         self.pc_range    = pc_range
         self.variance    = variance
         self.nfr_seq     = nframes
         self.regime      = regime
-        self.snr_range   = snr_range
+        self.snr_range   = list(snr_range)
         self.pceval      = pceval
         self.ninj        = ninj
         self.save        = save
-        self.h5file      = h5file
         self.eval_mode   = eval_mode
         self.minsep      = minsep
         self.verbose     = verbose
         self.debug       = debug
-        print('debug: ', self.debug)
 
         if pc_range:
             self.pclist = np.arange(pc_range[0], pc_range[1], pc_range[2])
@@ -144,228 +156,85 @@ class generate():
                                         self.regime[0]*self.fwhm, 
                                         (self.regime[0]+1)*self.fwhm, 
                                         self.variance, self.nfr_seq)        
-        '''
-        newvar = np.copy(self.variance)
-        while len(self.pclist)<self.nfr_seq: 
-            newvar = newvar+0.002
-            self.pclist = pca_space(self.cube, 
-                                    self.regime[0]*self.fwhm, 
-                                    self.regime[-1]*self.fwhm, 
-                                    newvar, self.nfr_seq)
-        '''
-            
-       
 
 
-
-    
-
-    def cplus_ann(self, sep=2, frange=None, snr_range = [1,3], debug=False, augmentation=False):
-    
-        '''
-            Function that is used to generate C+ sequences (exoplanet) given an annulus, 
-            PC range and flux range (previously estimated).
-        '''
-
-        # Estimate flux range for this annulus
-        if frange:
-            self.frange = frange
-        else:
-            if self.save:
-                self.frange = estimate_fluxes(self.cube, self.pa, self.psf, self.pxscale, 
-                                            snr_range, self.regime, self.fwhm, self.pceval, 
-                                            self.ninj,self.save+'/Injection_fluxes', debug, 
-                                            self.eval_mode, self.verbose, self.nproc).run(sep)
-            else:
-                self.frange = estimate_fluxes(self.cube, self.pa, self.psf, self.pxscale, 
-                                            snr_range, self.regime, self.fwhm, self.pceval, 
-                                            self.ninj,self.save, debug, self.eval_mode, 
-                                            self.verbose, self.nproc).run(sep)
-  
-
-        # Used for contrast module   
-        self.ini_flux = self.frange[0]
-
-        # Compute all pixel coordinates in the annulus
-        cx,cy = vip.var.frame_center(self.cube[0])
-        x,y = vip.var.get_annulus_segments(data= self.cube[0], inner_radius=sep-self.fwhm/2, 
-                                           width=self.fwhm, nsegm=1, mode='ind')[0] 
-        
-        # Check generation mode
-        if self.nseq_ann=='auto':
-            if int(len(x))>2000:
-                nseq_ann = int(len(x)*1.5)
-            else:
-                nseq_ann = int(len(x)*2)
-        else:
-            nseq_ann = self.nseq_ann
-
-        # Check augmentation 
-        if augmentation:
-            nseq_ann_noaug = int(np.round(int(nseq_ann)*0.6))
-
-
-        # Randomly select pixels 
-        xnew, ynew = [],[]
-        for i in range(nseq_ann_noaug):
-            ind = np.random.choice(len(x),1)[0]
-            xnew.append(x[ind])
-            ynew.append(y[ind])
-
-        # Multiprocessing: For each pixel, inject companion + compute annular-PCA residual cube
-        # res = pool_map(self.nproc, mproc_compute_rescube_injection, self.cube, self.pa, 
-        #             self.psf, self.pxscale, self.fwhm, self.pclist, sep, 
-        #             self.frange, iterable(xnew), iterable(ynew), cx, cy)
-        res = Parallel(n_jobs=self.nproc, verbose=0)(
-            delayed(mproc_compute_rescube_injection)(self.cube, self.pa, self.psf, self.pxscale,
-                                                    self.fwhm, self.pclist, sep, self.frange, 
-                                                    x, y, cx, cy)
-            for x, y in zip(xnew, ynew)
-        )
-
-        # Multiprocessing: For each residual cube, crop square patch around the injection 
-        # res = pool_map(self.nproc, mproc_crop_rescube, iterable(res), self.fwhm, self.pclist, 
-        #                self.patch_size, iterable(xnew), iterable(ynew))
-        res = Parallel(n_jobs=self.nproc, verbose=0)(
-            delayed(mproc_crop_rescube)(r, self.fwhm, self.pclist, self.patch_size, x, y)
-            for r, x, y in zip(res, xnew, ynew)
-        )
-        
-        mlar_ann_cplus = [row[0] for row in res]
-        snr_ann_cplus  = [row[1] for row in res]
-        
-        # Data augmentation
-        if augmentation:
-
-            rate_averages  = 0.3
-            rate_rotations = 0.1
-
-            for i in range(int(np.round(int(nseq_ann)*rate_averages))):
-                ind_s1, ind_s2 = np.random.choice(len(mlar_ann_cplus),2)
-                mlar_ann_cplus.append(np.mean((mlar_ann_cplus[ind_s1], mlar_ann_cplus[ind_s2]), 
-                                              axis=0))
-                snr_ann_cplus.append(np.mean((snr_ann_cplus[ind_s1], snr_ann_cplus[ind_s2]), 
-                                             axis=0))
-
-            for i in range(int(np.round(int(nseq_ann)*rate_rotations))):
-                ind = np.random.choice(len(mlar_ann_cplus), 1)[0]
-                angle = np.random.choice(360,1)[0]
-                ang_rot = angle*np.ones(len(mlar_ann_cplus))
-                mlar_rot = vip.preproc.cube_derotate(mlar_ann_cplus[ind], ang_rot, 
-                                                     border_mode='reflect', imlib='opencv')
-                mlar_ann_cplus.append(mlar_rot)
-                snr_ann_cplus.append(snr_ann_cplus[ind])
-
-
-        # Normalize all C+ patch sequences 
-        mlar_ann_cplus = normalize(np.array(mlar_ann_cplus), mode='slice')
-
-        labels = np.ones(len(mlar_ann_cplus))
-
-        return mlar_ann_cplus, snr_ann_cplus, labels
-        
-        
-
-    def cminus_ann(self, sep=2, original_samples_rate = 0.5, flip_samples_rate=1):
+    def annulus_pixels(self, sep):
 
         '''
-            Function that is used to generate C- sequences (noise) given an annulus and PC range. 
-            Then, the same data augmentation techniques of SODINN paper are used to produce 
-            the final data set we will use.
+            Coordinates of the pixels of the annulus centred at 'sep' pixels whose patch fits 
+            inside the frame.
         '''
-    
-        # Compute all pixels in the annulus
-        x,y = vip.var.get_annulus_segments(data= self.cube[0], inner_radius=sep-self.fwhm/2, 
-                                           width=self.fwhm, nsegm=1, mode='ind')[0]
+
+        x, y = vip.var.get_annulus_segments(data= self.cube[0], inner_radius=sep-self.fwhm/2, 
+                                            width=self.fwhm, nsegm=1, mode='ind')[0]
+        mask = patch_fits(x, y, self.patch_size, self.cube[0].shape)
+        return x[mask], y[mask]
+
+
+    def nseq_annulus(self, npixels):
+
+        '''
+            Number of samples per class to generate in an annulus of 'npixels' pixels.
+        '''
 
         if self.nseq_ann=='auto':
-            if int(len(x))>2000:
-                nseq_ann = int(len(x)*1.5)
+            if npixels>2000:
+                return int(npixels*1.5)
             else:
-                nseq_ann = int(len(x)*2)
+                return int(npixels*2)
         else:
-            nseq_ann = self.nseq_ann
+            return int(self.nseq_ann)
 
 
-        # SUBGROUP-1 ============================================================================
-        # Compute annular-PCA residual cube with non-reversed parallactic angles
-        res_cube=[]
-        for pc in self.pclist:
-            ann  = vip.psfsub.pca_annulus(self.cube, self.pa, pc, annulus_width=3*self.fwhm, 
-                                        r_guess=sep, imlib='opencv',interpolation='lanczos4', 
-                                        nproc=1)
-            res_cube.append(ann)
-        res_cube = np.array(res_cube)
+    def split_indices(self, n):
 
-        # Randomly grab 10% of pixels in the annulus         
-        subset_1_ind = np.random.choice(len(x),int(len(x)*original_samples_rate), replace=False)
+        '''
+            Random split of n sample indices into training and validation according to 
+            train_size. Both sets keep at least one sample when n > 1.
+        '''
 
-
-        # New method 
-        # mlar_s1 = pool_map(1, mproc_crop, res_cube, self.patch_size, iterable(x[subset_1_ind]), 
-        #                    iterable(y[subset_1_ind]))
-        mlar_s1 = Parallel(n_jobs=1, verbose=0)(
-            delayed(mproc_crop)(res_cube, self.patch_size, xi, yi)
-            for xi, yi in zip(x[subset_1_ind], y[subset_1_ind])
-        )
-
-        pcs=[]
-        snr_s1 =[]
-        for pc in range(len(self.pclist)):
-            # res = pool_map(1, mproc_snr, res_cube, self.fwhm, pc, iterable(x[subset_1_ind]), 
-            #                iterable(y[subset_1_ind]))
-            res = Parallel(n_jobs=1, verbose=0)(
-                delayed(mproc_snr)(res_cube, self.fwhm, pc, xi, yi)
-                for xi, yi in zip(x[subset_1_ind], y[subset_1_ind])
-            )
-            pcs.append(res)
-        for i in range(len(pcs[0])):
-            Bi = [sublist[i] for sublist in pcs]
-            snr_s1.append(Bi)
+        ind = np.random.permutation(n)
+        ntrain = int(np.round(self.train_size*n))
+        ntrain = min(max(ntrain, 1), n-1) if n>1 else n
+        return ind[:ntrain], ind[ntrain:]
 
 
-        # SUBGROUP-2 ============================================================================
-        # Compute annular-PCA residual cube with reversed parallactic angles
-        res_cube=[]
-        for pc in self.pclist:
-            ann  = vip.psfsub.pca_annulus(self.cube, self.pa_rev, pc, annulus_width=3*self.fwhm, 
-                                        r_guess=sep, imlib='opencv',interpolation='lanczos4', 
-                                        nproc=1)
-            res_cube.append(ann)
-        res_cube = np.array(res_cube)
+    def augment_cplus(self, mlar, snr, navg, nrot):
+
+        '''
+            Data augmentation of a set of C+ sequences: 'navg' averages of two sequences and 
+            'nrot' rotations.
+        '''
+
+        for i in range(navg):
+            ind_s1, ind_s2 = np.random.choice(len(mlar),2)
+            mlar.append(np.mean((mlar[ind_s1], mlar[ind_s2]), axis=0))
+            snr.append(np.mean((snr[ind_s1], snr[ind_s2]), axis=0))
+
+        for i in range(nrot):
+            ind = np.random.choice(len(mlar), 1)[0]
+            angle = np.random.choice(360,1)[0]
+            ang_rot = angle*np.ones(len(self.pclist))
+            mlar_rot = vip.preproc.cube_derotate(mlar[ind], ang_rot, 
+                                                 border_mode='reflect', imlib='opencv')
+            mlar.append(mlar_rot)
+            snr.append(snr[ind])
+
+        return mlar, snr
 
 
-        # Grab 100% of pixels in the annulus
-        subset_2_ind = np.random.choice(len(x),int(len(x)*flip_samples_rate), replace=False)
+    def augment_cminus(self, mlar_s1, snr_s1, mlar_s2, snr_s2, nseq):
 
+        '''
+            Data augmentation of the C- class from the two subgroups of noise sequences 
+            (non-reversed and reversed parallactic angles), following the SODINN paper: 
+            averages of one sequence of the first subgroup with two of the second, then 
+            rotations and shifts of the averaged sequences.
+        '''
 
-        # New method 
-        # mlar_s2 = pool_map(1, mproc_crop, res_cube, self.patch_size, iterable(x[subset_2_ind]), 
-        #                    iterable(y[subset_2_ind]))
-        mlar_s2 = Parallel(n_jobs=1, verbose=0)(
-            delayed(mproc_crop)(res_cube, self.patch_size, xi, yi)
-            for xi, yi in zip(x[subset_2_ind], y[subset_2_ind])
-        )
-                           
-        pcs=[]
-        snr_s2 =[]
-        for pc in range(len(self.pclist)):
-            # res = pool_map(1, mproc_snr, res_cube, self.fwhm, pc, iterable(x[subset_2_ind]), 
-            #                iterable(y[subset_2_ind]))
-            res = Parallel(n_jobs=1, verbose=0)(
-                delayed(mproc_snr)(res_cube, self.fwhm, pc, xi, yi)
-                for xi, yi in zip(x[subset_2_ind], y[subset_2_ind])
-            )
-            pcs.append(res)
-        for i in range(len(pcs[0])):
-            Bi = [sublist[i] for sublist in pcs]
-            snr_s2.append(Bi)
-
-
-        # DATA AUGMENTATION =====================================================================
         # Compute averages of sequences
         mlar_ann_cminus, snr_ann_cminus = [],[]
-        for i in range(int(np.round(int(nseq_ann)*self.da_avg_rate))):
+        for i in range(int(np.round(nseq*self.da_avg_rate))):
             ind_s1 = np.random.choice(len(mlar_s1),1)[0]
             ind_s2 = np.random.choice(len(mlar_s2),2, replace=False)
             mlar_ann_cminus.append(np.mean((mlar_s1[ind_s1], 
@@ -376,7 +245,7 @@ class generate():
                                            snr_s2[ind_s2[1]]), axis=0))
 
         # Compute rotations of sequences
-        for i in range(int(np.round(int(nseq_ann)*self.da_rot_rate))):
+        for i in range(int(np.round(nseq*self.da_rot_rate))):
             ind = np.random.choice(len(mlar_ann_cminus), 1)[0]
             angle = np.random.choice(360, 1)[0]
             ang_rot  = angle*np.ones(len(mlar_ann_cminus[ind]))
@@ -386,33 +255,157 @@ class generate():
             snr_ann_cminus.append(snr_ann_cminus[ind])
 
         # Compute shifts of sequences
-        #l=[]
-        for i in range(int(np.round(int(nseq_ann)*self.da_shf_rate))):
+        for i in range(int(np.round(nseq*self.da_shf_rate))):
             ind = np.random.choice(len(mlar_ann_cminus), 1)[0]
             sx, sy = np.random.uniform(low=-(self.fwhm/3), high=self.fwhm/3, size=2)
-
             mlar_shift =vip.preproc.cube_shift(cube=mlar_ann_cminus[ind], shift_x=sx, shift_y=sy,
                                             imlib='opencv', border_mode='reflect', nproc=1)
-
             mlar_ann_cminus.append(mlar_shift)
             snr_ann_cminus.append(snr_ann_cminus[ind])
-            
 
-        #mlar_shift = pool_map(10, mproc_shift, iterable(l))
-        #print(np.array(mlar_shift).shape)
-        #mlar_ann_cminus = np.concatenate([mlar_ann_cminus, np.array(mlar_shift)])
+        return mlar_ann_cminus, snr_ann_cminus
 
-        # Normalize all C- patch sequences
-        mlar_ann_cminus = normalize(np.array(mlar_ann_cminus),'slice')
 
-        labels = np.zeros(len(mlar_ann_cminus))
-        
-        return mlar_ann_cminus, snr_ann_cminus, labels
+    def cplus_ann(self, sep=2, frange=None, snr_range = (1,3), debug=False):
     
+        '''
+            Function that is used to generate C+ sequences (exoplanet) given an annulus, 
+            PC range and flux range (previously estimated). It returns the training and 
+            validation sets of the annulus: (mlar_train, snr_train, mlar_valid, snr_valid).
+        '''
+
+        # Estimate flux range for this annulus
+        if frange:
+            self.frange = frange
+        else:
+            save = self.save+'/Injection_fluxes' if self.save else False
+            self.frange = estimate_fluxes(self.cube, self.pa, self.psf, self.pxscale, 
+                                          snr_range, self.regime, self.fwhm, self.pceval, 
+                                          self.ninj, save, debug, self.eval_mode, 
+                                          self.verbose, self.nproc).run(sep)
+
+        # Used for contrast module   
+        self.ini_flux = self.frange[0]
+
+        # Compute all pixel coordinates in the annulus
+        cx,cy = vip.var.frame_center(self.cube[0])
+        x,y = self.annulus_pixels(sep)
+        
+        # Number of raw injections 
+        nseq_ann = self.nseq_annulus(len(x))
+        nraw = int(np.round(nseq_ann*self.cp_raw_rate))
+
+        # Randomly select the pixels and the fluxes of the injections
+        ind  = np.random.choice(len(x), nraw)
+        flux = np.random.uniform(self.frange[0], self.frange[1], nraw)
+
+        # Multiprocessing: For each pixel, inject companion + compute annular-PCA residual 
+        # cube + crop the patch sequence + compute the S/N curve
+        res = Parallel(n_jobs=self.nproc, verbose=0)(
+            delayed(mproc_cplus_sample)(self.cube, self.pa, self.psf, self.pxscale, self.fwhm, 
+                                        self.pclist, sep, f, self.patch_size, x[i], y[i], cx, cy)
+            for i, f in zip(ind, flux)
+        )
+        mlar_ann_cplus = [row[0] for row in res]
+        snr_ann_cplus  = [row[1] for row in res]
+
+        # Split the raw injections into training and validation, then augment each set
+        ind_train, ind_valid = self.split_indices(nraw)
+        sets = []
+        for ind_set in (ind_train, ind_valid):
+            frac = len(ind_set)/nraw
+            mlar_set = [mlar_ann_cplus[i] for i in ind_set]
+            snr_set  = [snr_ann_cplus[i] for i in ind_set]
+            if len(ind_set)>0:
+                navg = int(np.round(nseq_ann*self.cp_avg_rate*frac))
+                nrot = int(np.round(nseq_ann*self.cp_rot_rate*frac))
+                mlar_set, snr_set = self.augment_cplus(mlar_set, snr_set, navg, nrot)
+
+            # Normalize all C+ patch sequences 
+            sets.append((normalize(np.array(mlar_set), mode='slice'), np.array(snr_set)))
+
+        return sets[0][0], sets[0][1], sets[1][0], sets[1][1]
+        
+
+    def cminus_ann(self, sep=2, original_samples_rate = 0.5, flip_samples_rate=1):
+
+        '''
+            Function that is used to generate C- sequences (noise) given an annulus and PC range. 
+            Then, the same data augmentation techniques of SODINN paper are used to produce 
+            the final data set we will use. It returns the training and validation sets of 
+            the annulus: (mlar_train, snr_train, mlar_valid, snr_valid).
+        '''
+    
+        # Compute all pixels in the annulus
+        x,y = self.annulus_pixels(sep)
+        nseq_ann = self.nseq_annulus(len(x))
+
+        # SUBGROUP-1 ============================================================================
+        # Compute annular-PCA residual cube with non-reversed parallactic angles and grab 
+        # a fraction of the pixels in the annulus
+        res_cube = residual_cube(self.cube, self.pa, self.fwhm, sep, self.pclist, self.nproc)
+        subset_1_ind = np.random.choice(len(x),int(len(x)*original_samples_rate), replace=False)
+        mlar_s1, snr_s1 = annulus_samples(res_cube, self.fwhm, self.pclist, self.patch_size, 
+                                          x[subset_1_ind], y[subset_1_ind], self.nproc)
+
+        # SUBGROUP-2 ============================================================================
+        # Compute annular-PCA residual cube with reversed parallactic angles and grab 
+        # a fraction of the pixels in the annulus
+        res_cube = residual_cube(self.cube, self.pa_rev, self.fwhm, sep, self.pclist, self.nproc)
+        subset_2_ind = np.random.choice(len(x),int(len(x)*flip_samples_rate), replace=False)
+        mlar_s2, snr_s2 = annulus_samples(res_cube, self.fwhm, self.pclist, self.patch_size, 
+                                          x[subset_2_ind], y[subset_2_ind], self.nproc)
+
+        # DATA AUGMENTATION =====================================================================
+        # Split both subgroups into training and validation, then augment each set
+        s1_train, s1_valid = self.split_indices(len(mlar_s1))
+        s2_train, s2_valid = self.split_indices(len(mlar_s2))
+        ntotal = len(mlar_s1)+len(mlar_s2)
+        sets = []
+        for ind1, ind2 in ((s1_train, s2_train), (s1_valid, s2_valid)):
+            frac = (len(ind1)+len(ind2))/ntotal
+            mlar_set, snr_set = self.augment_cminus(mlar_s1[ind1], snr_s1[ind1], 
+                                                    mlar_s2[ind2], snr_s2[ind2], 
+                                                    nseq_ann*frac)
+
+            # Normalize all C- patch sequences
+            sets.append((normalize(np.array(mlar_set), 'slice'), np.array(snr_set)))
+
+        return sets[0][0], sets[0][1], sets[1][0], sets[1][1]
 
 
+    def clean_cplus(self, mlar, snr):
+
+        '''
+            Remove the C+ sequences whose injection is not recovered along the PCA space.
+        '''
+
+        keep = (np.max(snr, axis=1)>self.cp_snr_max) & (snr[:,0]>self.cp_snr_first)
+        return mlar[keep], snr[keep]
 
 
+    def balance_classes(self, mlar_cp, snr_cp, mlar_cm, snr_cm):
+
+        '''
+            Randomly subsample the larger class so that both classes have the same size.
+        '''
+
+        n = min(len(mlar_cp), len(mlar_cm))
+        idx_cp = np.random.choice(len(mlar_cp), n, replace=False)
+        idx_cm = np.random.choice(len(mlar_cm), n, replace=False)
+        return mlar_cp[idx_cp], snr_cp[idx_cp], mlar_cm[idx_cm], snr_cm[idx_cm]
+
+
+    def plot_samples(self, mlar, snr):
+
+        '''
+            Plot two random sequences with their S/N curves.
+        '''
+
+        idx = np.random.choice(len(mlar), size=min(2, len(mlar)), replace=False)
+        for i in idx:
+            text= tuple(f'S/N={np.round(s,1)}' for s in snr[i])
+            plot_frames(tuple(mlar[i]), label=text, vmin=0, vmax=1, label_size=35)
 
 
     def run(self):
@@ -420,58 +413,21 @@ class generate():
         start = time.time()
         self.regname = 'reg_'+str(self.regime[0])+'_'+str(self.regime[-1])
 
-        self.first_sep_px = np.round((self.minsep*self.fwhm)-self.fwhm/2)
-
-        # Set the H5 file where training data will be saved
-        if self.h5file:
-            
-            if self.save:
-                h5path = self.save+'/Models/data.h5'
-                h5_create_file(h5path)
-            else:
-                h5path = 'data.h5'
-                h5_create_file(h5path)
-                            
-            h5_create_group(h5path, name=self.regname)
-            h5_create_dataset(h5path, where=self.regname+'/', name='mlar_train', 
-                                shape=(0, len(self.pclist), self.patch_size, self.patch_size), 
-                                maxshape=(None, len(self.pclist), self.patch_size, self.patch_size))
-            h5_create_dataset(h5path, where=self.regname+'/', name='snr_train', 
-                                shape=(0, len(self.pclist)), 
-                                maxshape=(None, len(self.pclist)))
-            h5_create_dataset(h5path, where=self.regname+'/', name='mlar_valid', 
-                                shape=(0, len(self.pclist), self.patch_size, self.patch_size), 
-                                maxshape=(None, len(self.pclist), self.patch_size, self.patch_size))
-            h5_create_dataset(h5path, where=self.regname+'/', name='snr_valid', 
-                                shape=(0, len(self.pclist)), 
-                                maxshape=(None, len(self.pclist)))
-            h5_create_dataset(h5path, where=self.regname+'/', name='labels_train', 
-                                shape=(0,), 
-                                maxshape=(None,))
-            h5_create_dataset(h5path, where=self.regname+'/', name='labels_valid', 
-                                shape=(0,), 
-                                maxshape=(None,))
-        else:
-            self.mlar_cp, self.mlar_cm =[],[]
-            self.snr_cp, self.snr_cm =[],[]
-        
         ctime = datetime.datetime.now()
         timenow = ctime.strftime("%H:%M:%S")
         datenow = ctime.strftime("%Y-%m-%d")
 
         if self.verbose:
             print(19*'--')
-            msg = '\033[1mGenerator\033[0m running ({}-{} \u03BB/D regime)'.format(self.regime[0], 
+            msg = '\033[1mGenerator\033[0m running ({}-{} λ/D regime)'.format(self.regime[0], 
                                                                                     self.regime[-1])
             print(msg)
             print('Starting time: '+str(datenow)+' ('+str(timenow)+')')
             print(19*'--')
             print('List of PCs = ', self.pclist)
 
-        svd = vip.psfsub.SVDecomposer(self.cube, 'annular', self.first_sep_px, 
-                                      self.first_sep_px+self.fwhm, verbose=False)
-        variance_firstann = svd.get_cevr(plot=False).cevr[0]
-
+        # Lists to fill, one element per annulus
+        cp_train, cp_valid, cm_train, cm_valid = [],[],[],[]
         self.contrast_fluxes=[]
         self.franges_regimes=[]
 
@@ -479,31 +435,19 @@ class generate():
 
             # Copy initial S/N range
             srange = np.copy(self.snr_range)
-
-            # Compute the variance of the annulus
-            svd = vip.psfsub.SVDecomposer(self.cube, 'annular', sep*self.fwhm-self.fwhm/2, 
-                                          sep*self.fwhm+self.fwhm/2, verbose=False)
-            variance_ann = svd.get_cevr(plot=False).cevr[0]
-
-            # Compute the variance factor
-            self.variance_factor = np.round(variance_firstann/variance_ann,4)
             
             # Generate C- class ===================
             t_cminus = time.time()
             res_cm = self.cminus_ann(sep*self.fwhm)
-            end = time.time()
-            proc_time = np.round(int(end-t_cminus)/60, 2)
+            cm_train.append(res_cm[:2])
+            cm_valid.append(res_cm[2:])
+            proc_time = np.round(int(time.time()-t_cminus)/60, 2)
             if self.verbose:
-                print(str(sep) + ' \u03BB/D:')
+                print(str(sep) + ' λ/D:')
                 msg = '\t C-: MLAR={} S/N={} t={} min.'.format(res_cm[0].shape, 
-                                                            np.array(res_cm[1]).shape, 
-                                                            proc_time)
+                                                            res_cm[1].shape, proc_time)
                 print(msg)
-                idx = np.random.choice(np.arange(1, len(res_cm[0])), size=2, replace=False)
-                text= tuple(f'S/N={np.round(i,1)}' for i in res_cm[1][idx[0]])
-                plot_frames(tuple(res_cm[0][idx[0]]), label=text,  vmin=0, vmax=1, label_size=35)
-                text= tuple(f'S/N={np.round(i,1)}' for i in res_cm[1][idx[1]])
-                plot_frames(tuple(res_cm[0][idx[1]]), label=text,  vmin=0, vmax=1, label_size=35)
+                self.plot_samples(res_cm[0], res_cm[1])
 
             # Generate C+ class ===================
             t_cplus = time.time()
@@ -524,120 +468,63 @@ class generate():
             else:
                 newrange = srange
 
-
             # Correct S/N range according to the angular separation
             if sep>10:
                 newrange = [newrange[0]+1, newrange[1]+1]
                 if sep>16:
                     newrange = [newrange[0]+1, newrange[1]+1]
 
-
-            res_cp = self.cplus_ann(sep*self.fwhm, snr_range = newrange, augmentation=True, 
-                                    debug=self.debug)
-            end = time.time()
-            proc_time = np.round(int(end-t_cplus)/60, 2)
+            res_cp = self.cplus_ann(sep*self.fwhm, snr_range = newrange, debug=self.debug)
+            cp_train.append(res_cp[:2])
+            cp_valid.append(res_cp[2:])
+            proc_time = np.round(int(time.time()-t_cplus)/60, 2)
             if self.verbose:
                 msg = '\t C+: MLAR={} S/N={} Fluxes={}  Corrected S/N range={} t={} min.'.format(res_cp[0].shape, 
-                                                                np.array(res_cp[1]).shape, 
+                                                                res_cp[1].shape, 
                                                                 self.frange, newrange, proc_time)
                 print(msg)
-                idx = np.random.choice(np.arange(1, len(res_cp[0])), size=2, replace=False)
-                text= tuple(f'S/N={np.round(i,1)}' for i in res_cp[1][idx[0]])
-                plot_frames(tuple(res_cp[0][idx[0]]), label=text,  vmin=0, vmax=1, label_size=35)
-                text= tuple(f'S/N={np.round(i,1)}' for i in res_cp[1][idx[1]])
-                plot_frames(tuple(res_cp[0][idx[1]]), label=text,  vmin=0, vmax=1, label_size=35)
+                self.plot_samples(res_cp[0], res_cp[1])
 
             self.contrast_fluxes.append(self.ini_flux)
             self.franges_regimes.append(self.frange)
-
-
-            if self.h5file:
-                # Split indices into train & validation
-                ind = np.arange(0,len(res_cp[0]),1)
-                split_index = int(0.7 * len(res_cp[0]))
-                np.random.shuffle(ind)
-                ind_train = ind[:split_index]
-                ind_valid = ind[split_index:]
-
-                # Fill the H5 file with the training samples
-                for i in ind_train:
-                    h5_fill_dataset(h5path, self.regname+'/', 'mlar_train', res_cp[0][i], 
-                                    mode='mlar')
-                    h5_fill_dataset(h5path, self.regname+'/', 'mlar_train', res_cm[0][i], 
-                                    mode='mlar')
-                    h5_fill_dataset(h5path, self.regname+'/', 'snr_train', np.array(res_cp[1][i]), 
-                                    mode='snr')
-                    h5_fill_dataset(h5path, self.regname+'/', 'snr_train', np.array(res_cm[1][i]), 
-                                    mode='snr')
-                    h5_fill_dataset(h5path, self.regname+'/', 'labels_train', res_cp[2][i], 
-                                    mode='label')
-                    h5_fill_dataset(h5path, self.regname+'/', 'labels_train', res_cm[2][i], 
-                                    mode='label')
-
-                # Fill the H5 file with the validation samples
-                for j in ind_valid:
-                    h5_fill_dataset(h5path, self.regname+'/', 'mlar_valid', res_cp[0][j], 
-                                    mode='mlar')
-                    h5_fill_dataset(h5path, self.regname+'/', 'mlar_valid', res_cm[0][j], 
-                                    mode='mlar')
-                    h5_fill_dataset(h5path, self.regname+'/', 'snr_valid', np.array(res_cp[1][j]), 
-                                    mode='snr')
-                    h5_fill_dataset(h5path, self.regname+'/', 'snr_valid', np.array(res_cm[1][j]), 
-                                    mode='snr')
-                    h5_fill_dataset(h5path, self.regname+'/', 'labels_valid', res_cp[2][j], 
-                                    mode='label')
-                    h5_fill_dataset(h5path, self.regname+'/', 'labels_valid', res_cm[2][j], 
-                                    mode='label')
-
-            else:          
-                self.mlar_cm.append(res_cm[0])
-                self.mlar_cp.append(res_cp[0])
-                self.snr_cm.append(res_cm[1])
-                self.snr_cp.append(res_cp[1])
-
-                
-
 
         # Saving predicted fluxes for each regime.
         if self.save:
             np.save(self.save+'/Injection_fluxes/fluxes.npy', np.array(self.contrast_fluxes))
 
-            
+        # Concatenate the annuli
+        self.mlar_cp_train = np.concatenate([r[0] for r in cp_train])
+        self.snr_cp_train  = np.concatenate([r[1] for r in cp_train])
+        self.mlar_cp_valid = np.concatenate([r[0] for r in cp_valid])
+        self.snr_cp_valid  = np.concatenate([r[1] for r in cp_valid])
+        self.mlar_cm_train = np.concatenate([r[0] for r in cm_train])
+        self.snr_cm_train  = np.concatenate([r[1] for r in cm_train])
+        self.mlar_cm_valid = np.concatenate([r[0] for r in cm_valid])
+        self.snr_cm_valid  = np.concatenate([r[1] for r in cm_valid])
 
-        if not self.h5file:
-            self.mlar_cm = np.concatenate(self.mlar_cm)
-            self.mlar_cp = np.concatenate(self.mlar_cp)
-            self.snr_cm  = np.concatenate(self.snr_cm)
-            self.snr_cp  = np.concatenate(self.snr_cp)
+        # Clean C+ class and match the number of C- sequences, in each set
+        ncp_before = len(self.mlar_cp_train)+len(self.mlar_cp_valid)
+        self.mlar_cp_train, self.snr_cp_train = self.clean_cplus(self.mlar_cp_train, self.snr_cp_train)
+        self.mlar_cp_valid, self.snr_cp_valid = self.clean_cplus(self.mlar_cp_valid, self.snr_cp_valid)
+        (self.mlar_cp_train, self.snr_cp_train, 
+         self.mlar_cm_train, self.snr_cm_train) = self.balance_classes(self.mlar_cp_train, self.snr_cp_train, 
+                                                                       self.mlar_cm_train, self.snr_cm_train)
+        (self.mlar_cp_valid, self.snr_cp_valid, 
+         self.mlar_cm_valid, self.snr_cm_valid) = self.balance_classes(self.mlar_cp_valid, self.snr_cp_valid, 
+                                                                       self.mlar_cm_valid, self.snr_cm_valid)
 
+        # Whole classes (training + validation), kept for inspection
+        self.mlar_cp = np.concatenate((self.mlar_cp_train, self.mlar_cp_valid))
+        self.snr_cp  = np.concatenate((self.snr_cp_train, self.snr_cp_valid))
+        self.mlar_cm = np.concatenate((self.mlar_cm_train, self.mlar_cm_valid))
+        self.snr_cm  = np.concatenate((self.snr_cm_train, self.snr_cm_valid))
 
-            print('mlar_cp antes de clean: ', str(np.array(self.mlar_cp).shape))
-            # Clean C+ class
-            idx_to_keep=[]
-            removed=0
-            for i in range(len(self.mlar_cp)):
-                if np.max(self.snr_cp[i])>6 and self.snr_cp[i][0]>1:
-                    idx_to_keep.append(i)
-                else:
-                    removed+=1
-                    
-            self.mlar_cp = self.mlar_cp[idx_to_keep]
-            self.snr_cp = self.snr_cp[idx_to_keep]
-
-            # Match C- sequences
-            idx = np.random.choice(len(self.mlar_cm),len(self.mlar_cp), replace=False)
-            self.mlar_cm = self.mlar_cm[idx]
-            self.snr_cm = self.snr_cm[idx]
-
-            print('mlar_cp despues de clean: ', str(np.array(self.mlar_cp).shape))
-
-    
-        end = time.time()
-        proc_time = np.round(int(end-start)/60, 2)
+        proc_time = np.round(int(time.time()-start)/60, 2)
 
         if self.verbose:
+            print('C+ sequences removed by the S/N criterion: '+str(ncp_before-len(self.mlar_cp)))
+            print('Training samples   = {} ({} C+, {} C-)'.format(len(self.mlar_cp_train)+len(self.mlar_cm_train), 
+                                                                len(self.mlar_cp_train), len(self.mlar_cm_train)))
+            print('Validation samples = {} ({} C+, {} C-)'.format(len(self.mlar_cp_valid)+len(self.mlar_cm_valid), 
+                                                                len(self.mlar_cp_valid), len(self.mlar_cm_valid)))
             print('Total execution time: '+str(proc_time)+' min.\n')
-
-
-
-

@@ -1,9 +1,12 @@
+#! /usr/bin/env python
+
+__author__ = "Carles Cantero Mitjans"
+__all__ = ['estimate_fluxes']
 
 import numpy as np
 import pandas as pd
 import vip_hci as vip
 import matplotlib.pyplot as plt
-from vip_hci.config.utils_conf import pool_map, iterable
 from joblib import Parallel, delayed
 from .utils import (compute_fwhm, mproc_compute_snr)
 
@@ -84,9 +87,14 @@ class estimate_fluxes:
     def test_frange(self, sep, ninj, plot=True, eval_mode='pca'):
 
         '''
-            Routine that evaluates a given flux range of injections in an annulus, and fit better 
-            the range according to the S/N didtribution obtained in the data driven process. 
+            Routine that evaluates a given flux range of injections in an annulus, and fits better 
+            the range according to the S/N distribution obtained in the data driven process. 
+            The range that is injected is kept in self.frange_tested, and the new proposal 
+            in self.frange.
         '''
+
+        # Flux range that is actually evaluated in this call
+        self.frange_tested = np.copy(self.frange)
 
         # Randomly select the distance (in pxs), angle (in degrees), and the flux (within the 
         # tested flux range)
@@ -95,16 +103,9 @@ class estimate_fluxes:
             d = np.random.randint(sep-self.fwhm/2,sep+self.fwhm/2,1)[0]
             t = np.random.choice(360,1)[0]
             f = np.random.uniform(self.frange[0], self.frange[1])
-
-            x, y = vip.var.pol_to_cart(r=d, theta=t, cx=self.cx, cy=self.cy)
-            x, y = int(x), int(y)
-
             fl_th_dis_ann.append([d,t,f])
 
         # Multiprocessing: Compute S/N values for all injections
-        # res = pool_map(self.nproc, mproc_compute_snr, self.cube, self.psf, self.pa_rev, self.pxscale, 
-        #                 self.fwhm, self.pceval, iterable(fl_th_dis_ann), eval_mode)
-        
         res = Parallel(n_jobs=self.nproc, verbose=0)(
             delayed(mproc_compute_snr)(self.cube, self.psf, self.pa_rev, self.pxscale,
                                     self.fwhm, self.pceval, inj, eval_mode)
@@ -122,11 +123,9 @@ class estimate_fluxes:
         self.rate             = len(self.table_range)/len(self.table)
         self.rate_lower       = len(self.table_lower)/len(self.table)
         self.rate_upper       = len(self.table_upper)/len(self.table)
-        self.estimated_mean   = np.mean(self.table_range['SNR'])
         self.desired_mean     = (self.snr_range[1]+self.snr_range[0])/2
         hist_values, x_values = np.histogram(self.table['SNR'], bins=30)
         self.max_snr_bin      = x_values[np.argmax(hist_values)]
-        self.diff_mean        = self.estimated_mean-self.desired_mean
         self.diff_peak        = self.max_snr_bin-self.desired_mean
 
 
@@ -139,22 +138,21 @@ class estimate_fluxes:
 
         # In case a minimum number of injections lies within the S/N range, a new range is proposed.
         if len(self.table_range)>20:
-            #print('entra 1')
 
+            # Most injections below the S/N range: double the fluxes
             if self.rate_upper<0.1 and self.rate_lower>0.5:
-                #print('entra 1.1')
                 self.frange = [self.frange[0]*2, self.frange[1]*2]
                 self.n=0
-                self.m=+1
+                self.m+=1
 
+            # Most injections above the S/N range: halve the fluxes
             elif self.rate_lower<0.1 and self.rate_upper>0.5:
-                #print('entra 1.2')
                 self.frange = [self.frange[0]/2, self.frange[1]/2]
                 self.n=0
-                self.m=+1
+                self.m+=1
 
+            # Otherwise, read the fluxes of the S/N limits on the curve fit
             else:
-                #print('entra 1.3')
                 closest_index_to_low  = min(range(len(ynew)), 
                                             key=lambda i: abs(ynew[i] - self.snr_range[0]))
                 closest_index_to_high = min(range(len(ynew)), 
@@ -168,12 +166,9 @@ class estimate_fluxes:
                                    np.max(self.table_range['Flux'])*2]
             
         else:
-            #print('entra 2')
             if self.rate_upper > self.rate_lower:
-                #print('entra 2.1')
                 self.frange = [self.frange[0]-(self.frange[0]/2), self.frange[1]-(self.frange[1]/2)]
             if self.rate_upper < self.rate_lower:
-                #print('entra 2.2')
                 self.frange = [self.frange[0]+(self.frange[0]/2), self.frange[1]+(self.frange[1]/2)]
 
 
@@ -239,7 +234,10 @@ class estimate_fluxes:
     def run(self, sep=2):
 
         '''
-            The main routine. It executes the working flux of the class.
+            The main routine. It executes the working flow of the class and returns the 
+            last flux range that was evaluated (the one whose inclusion rate and S/N peak 
+            satisfied the stopping criteria, or the last one tried if the iteration limit 
+            is reached).
         '''
 
         # Compute initial range
@@ -266,13 +264,13 @@ class estimate_fluxes:
         self.n=0
         self.m=0
  
-        # Correct bias 
+        # Correct bias: n counts the refinements of the current range and m the times 
+        # the range has been doubled or halved
         self.diff_peaks, self.rates, self.uprates, self.lowrates= [],[],[],[]
         while np.abs(self.diff_peak)>0.7 or self.rate<0.5:
 
             if self.n>5 or self.m>4:
                 break
-
 
             if self.n ==0:
                 self.test_frange(sep, 3*self.ninj, plot=self.plot, eval_mode=self.eval_mode)
@@ -286,21 +284,4 @@ class estimate_fluxes:
             self.diff_peaks.append(np.round(self.diff_peak,2))
             self.n+=1
 
-        return self.frange
-
-
-
-
-
-
-
-        
-
-
-
- 
-
-
-
-
-
+        return self.frange_tested
