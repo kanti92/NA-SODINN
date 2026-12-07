@@ -15,9 +15,9 @@ The algorithm is described in two papers:
 
 This repository holds the code used for the second paper.
 
-**Contents:** [Understanding ADI](#understanding-adi-only-for-beginners) · [The detection problem](#the-detection-problem) · [Overview of NA-SODINN](#overview-of-na-sodinn) · [Installation](#installation) · [Usage](#usage) · [Tutorial](#jupyter-notebook-tutorial) · [Repository layout](#repository-layout) · [Citation](#citation)
+**Contents:** [Understanding ADI](#understanding-adi) · [The detection problem](#the-detection-problem) · [Overview of NA-SODINN](#overview-of-na-sodinn) · [Installation](#installation) · [Usage](#usage) · [Tutorial](#jupyter-notebook-tutorial) · [Repository layout](#repository-layout) · [Citation](#citation)
 
-## Understanding ADI (only for beginners)
+## Understanding ADI
 Imaging exoplanets (point-like sources) through the ADI observing strategy can be summarized in few steps, as illustrated in Figure 1:
 1. __Data acquisition:__ Different image exposures of the target are captured using a ground-based telescope equipped with a coronagraph and adaptive optics as the target crosses the zenith. The telescope operates in pupil-stabilized mode, which means the telescope’s derotator is turned off. As a result, the field of view (which contains the exoplanet) rotates naturally with the parallactic angle due to the Earth’s rotation, while the telescope’s optics remain fixed. This rotational motion helps to differentiate between planetary signals (which rotate) and image noise (which does not). These exposures, taken at different parallactic angles, form what is called the __ADI sequence__ (_Ai_ in Fig.1).
 2. __PSF subtraction:__ After capturing the ADI sequence, the next step is to remove the noise, primarily caused by the residual starlight in the form of speckle noise, which overwhelms the signals of planets. The most commonly used technique for this is __Principal Component Analysis (PCA)__ (_Bi_ in Fig.1). This noise model is then subtracted from each frame in the ADI sequence, producing a new set of images called residual images, where both the speckle noise and the planetary signal are reduced (_Ci_ in Fig.1).
