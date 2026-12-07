@@ -25,7 +25,7 @@ Imaging exoplanets (point-like sources) through the ADI observing strategy can b
 4. __Combination:__ Finally, the derotated residual images are combined (or collapsed) into a single image referred to as __ADI-PCA processed frame__ (_E_ in Fig.1). This final image flattens the remaining noise and enhances any planetary signals, making them easier to detect.
 
 ![ADI processing steps](images/pca.png)
-*Figure 1: ADI processing steps. Ai: ADI sequence with i-frames. The red point on each frame represents the planet  that is rotating around the star due to the Earth's rotation. The red line represents its trajectory. Bi: Modelling of the PSF of each frame using PCA. Ci: Residual images after subtraction the PSF model. Di: Residual images derotated according to the parallactic angle. E: Combining (using the median operation) all derotated images to produce the __processed frame__. Credit: Gomez Gonzalez (2018)*
+*Figure 1: ADI processing steps. Ai: ADI sequence with i-frames. The red point on each frame represents the planet that is rotating around the star due to the Earth's rotation. The red line represents its trajectory. Bi: Modelling of the PSF of each frame using PCA. Ci: Residual images after subtracting the PSF model. Di: Residual images derotated according to the parallactic angle. E: Combining (using the median operation) all derotated images to produce the __processed frame__. Credit: Gomez Gonzalez (2018)*
 
  
 ## The detection problem
@@ -59,7 +59,7 @@ These samples are generated from the same ADI cube in which we aim to search for
   
   >__(4) Sequence creation:__ Steps (2) + (3) are repeated across various principal components. This finally generates a sequence of patches that track the planet’s signal across the PCA space.
 
-  Similarly, the S/N curve is generated through same steps but instead of cropping the patch in (3), we measure the S/N of the central pixel. 
+  Similarly, the S/N curve is generated through the same steps but instead of cropping the patch in (3), we measure the S/N of the central pixel. 
 
    ![Generation of a C+ sequence](images/injection.png)
  *Figure 3: Illustration of the generation process of a C+ sequence. Credit: Cantero et al. 2023*
