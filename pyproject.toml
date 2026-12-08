@@ -26,6 +26,7 @@ dependencies = [
     "tensorflow",
     "keras",
     "vip_hci",
+    "opencv-python-headless",
     "hciplot",
     "matplotlib",
     "photutils",
