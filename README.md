@@ -11,7 +11,7 @@ NA-SODINN is a supervised deep learning algorithm designed for detecting substel
 
 The algorithm is described in two papers:
 
-- [Cantero et al. 2023, A&A 680, A86](https://doi.org/10.1051/0004-6361/202346085) introduces the method (noise regimes, patch sequences and S/N curves) and benchmarks it on the Exoplanet Imaging Data Challenge.
+- [Cantero et al. 2023, A&A 680, A86](https://doi.org/10.1051/0004-6361/202346085) introduces the method (noise regimes, patch sequences and S/N curves) and benchmarks it on the [Exoplanet Imaging Data Challenge](https://exoplanet-imaging-challenge.github.io/).
 - [Cantero et al. 2026, A&A 714, A259](https://doi.org/10.1051/0004-6361/202660463) applies it to the 150 stars of the F150 sample of the SPHERE/SHINE survey. It adds the F1-score detection thresholds and the completeness-based contrast curves, recovers all the known companions of the sample and reports 13 new candidates.
 
 This repository holds the code used for the second paper.
