@@ -3,6 +3,7 @@
 [![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11-blue.svg)](https://www.python.org/)
 [![TensorFlow](https://img.shields.io/badge/TensorFlow-2.19-orange.svg)](https://www.tensorflow.org/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.5-ee4c2c.svg)](https://pytorch.org/)
+[![tests](https://github.com/kanti92/NA-SODINN/actions/workflows/tests.yml/badge.svg)](https://github.com/kanti92/NA-SODINN/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![A&A 2023](https://img.shields.io/badge/A%26A%202023-10.1051%2F0004--6361%2F202346085-8A2BE2.svg)](https://doi.org/10.1051/0004-6361/202346085)
 [![A&A 2026](https://img.shields.io/badge/A%26A%202026-10.1051%2F0004--6361%2F202660463-8A2BE2.svg)](https://doi.org/10.1051/0004-6361/202660463)
@@ -204,6 +205,19 @@ python launch_nasodinn.py --dir-cube /path/to/target --save-dir /path/to/results
 | `nasodinn/utils.py` | FITS I/O, cropping, S/N, plotting helpers |
 | `launch_nasodinn.py` | SLURM launcher with the settings of the F150 reprocessing |
 | `tutorial/` | notebook and example data |
+| `tests/` | pytest suite (utilities, both trainers, input validation) run by the GitHub Actions workflow |
+
+## Development
+
+The package has a test suite in `tests/` based on pytest. The tests run on small synthetic data (a random ADI cube with a Gaussian PSF and random patch sequences), so they take about one minute and need no data file. They cover the utilities (PSF fitting, normalization, residual cubes and annulus sampling, with the sequential and parallel paths compared), the two trainers (training, prediction ranges, saving and reloading of the models, the equivalence of the custom 3D pooling with PyTorch's, the parameter count of the PyTorch model against the Keras one) and the validation of the inputs of the `nasodinn` class.
+
+```bash
+pip install -e .[pytorch,dev]
+ruff check .      # linter (syntax errors, undefined names, unused imports)
+pytest -q         # test suite
+```
+
+The same two commands run in GitHub Actions ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) on Python 3.10 and 3.11 for every push to `main` and every pull request, so a contribution is checked before it is reviewed. On macOS, TensorFlow and PyTorch load two copies of the OpenMP runtime and cannot be imported in the same process, so the trainer tests are run there in two separate pytest invocations (`pytest tests/test_trainer_tf.py` and `pytest tests/test_trainer_torch.py`).
 
 ## Citation
 If you use NA-SODINN, please cite both papers:

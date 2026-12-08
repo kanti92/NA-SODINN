@@ -39,6 +39,7 @@ dependencies = [
 
 [project.optional-dependencies]
 pytorch = ["torch"]
+dev = ["pytest", "ruff"]
 
 [project.urls]
 Repository = "https://github.com/kanti92/NA-SODINN"
@@ -47,3 +48,16 @@ Repository = "https://github.com/kanti92/NA-SODINN"
 
 [tool.setuptools.packages.find]
 include = ["nasodinn*"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+# Errors that break the code (syntax, undefined names, unused imports); the style is left as it is
+select = ["E9", "F"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning", "ignore::FutureWarning"]
+
