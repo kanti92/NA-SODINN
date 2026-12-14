@@ -1,0 +1,110 @@
+# Background
+
+This document gives the astronomical context of NA-SODINN and describes the method step by step. The [README](../README.md) gives a shorter summary for machine-learning readers.
+
+## Understanding ADI
+Imaging exoplanets (point-like sources) through the ADI observing strategy can be summarized in few steps, as illustrated in Figure 1:
+1. __Data acquisition:__ Different image exposures of the target are captured using a ground-based telescope equipped with a coronagraph and adaptive optics as the target crosses the zenith. The telescope operates in pupil-stabilized mode, which means the telescope’s derotator is turned off. As a result, the field of view (which contains the exoplanet) rotates naturally with the parallactic angle due to the Earth’s rotation, while the telescope’s optics remain fixed. This rotational motion helps to differentiate between planetary signals (which rotate) and image noise (which does not). These exposures, taken at different parallactic angles, form what is called the __ADI sequence__ (_Ai_ in Fig.1).
+2. __PSF subtraction:__ After capturing the ADI sequence, the next step is to remove the noise, primarily caused by the residual starlight in the form of speckle noise, which overwhelms the signals of planets. The most commonly used technique for this is __Principal Component Analysis (PCA)__ (_Bi_ in Fig.1). This noise model is then subtracted from each frame in the ADI sequence, producing a new set of images called residual images, where both the speckle noise and the planetary signal are reduced (_Ci_ in Fig.1).
+3. __Derotate residuals:__ After noise subtraction, the residual images are derotated based on their corresponding parallactic angles, aligning the planetary signals across all frames (_Di_ in Fig.1).
+4. __Combination:__ Finally, the derotated residual images are combined (or collapsed) into a single image referred to as __ADI-PCA processed frame__ (_E_ in Fig.1). This final image flattens the remaining noise and enhances any planetary signals, making them easier to detect.
+
+![ADI processing steps](../images/pca.png)
+*Figure 1: ADI processing steps. Ai: ADI sequence with i-frames. The red point on each frame represents the planet that is rotating around the star due to the Earth's rotation. The red line represents its trajectory. Bi: Modelling of the PSF of each frame using PCA. Ci: Residual images after subtracting the PSF model. Di: Residual images derotated according to the parallactic angle. E: Combining (using the median operation) all derotated images to produce the __processed frame__. Credit: Gomez Gonzalez (2018)*
+
+ 
+## The detection problem
+Detecting exoplanets in ADI-PCA processed frames (see Fig. 1) has traditionally relied on visually identifying pixel patches that resemble the instrumental Point Spread Function (PSF). However, this approach is limited by human perception, which is prone to bias and error. A common alternative is to use statistical metrics, such as S/N maps, to quantify potential detections. While these metrics provide valuable insights, they often struggle to capture the full complexity of planetary signals buried in noise, especially when the signals are weak or affected by noise artifacts. This is where NA-SODINN makes a significant impact.
+
+
+## Overview of NA-SODINN
+NA-SODINN reformulates the exoplanet detection task in ADI-PCA processed frames as a supervised learning problem. In supervised learning, a model is trained on labeled data to make predictions about unseen or future data. The term _supervised_ refers to the use of a ground truth or labeled examples where the desired output is already known (e.g., the presence or absence of an exoplanet). As a result, NA-SODINN learns to generalize and identify complex patterns in new, unseen data that usual visual inspection or statistical metrics often miss. This allows the algorithm to distinguish between real exoplanet signals and residual noise with much greater accuracy, significantly enhancing the detection capabilities.
+
+### 1. The training set
+ NA-SODINN trains a binary classifier using two types of data structures, patch sequences (3D) and S/N curves (2D). These data are categorized into two classes: 
+ - __C+ class:__ Patch sequences and S/N curves that contain exoplanet signal.
+ - __C- class:__ Patch sequences and S/N curves that contain just noise (no exoplanet).
+
+ ![C+ and C- patch sequences](../images/sequences.png)
+ *Figure 2: Example of C+ (injected planet) and C- (no injection, just noise) patch sequences. Credit: Cantero et al. 2023*
+
+
+
+#### 1.1. How C+ and C- classes are generated?
+
+These samples are generated from the same ADI cube in which we aim to search for new planetary candidates:
+
+- __C+ class:__ A C+ patch sequence is generated through the following steps:
+  
+  >__(1) Fake companion injection:__ The stellar PSF is injected at a specific location within a concentric annuli in the ADI cube. The flux of this injection is sampled from a pre-defined range to simulate various S/N levels.
+  
+  >__(2) PSF subtraction:__ After injection, the annular PCA algorithm is applied (choosing a number of principal components) to remove speckle noise, revealing the injected exoplanet in the residual image. 
+  
+  >__(3) Patch creation:__ A square patch is cropped around the injection in the residual image.
+  
+  >__(4) Sequence creation:__ Steps (2) + (3) are repeated across various principal components. This finally generates a sequence of patches that track the planet’s signal across the PCA space.
+
+  Similarly, the S/N curve is generated through the same steps but instead of cropping the patch in (3), we measure the S/N of the central pixel. 
+
+   ![Generation of a C+ sequence](../images/injection.png)
+ *Figure 3: Illustration of the generation process of a C+ sequence. Credit: Cantero et al. 2023*
+
+- __C- class:__ The C- class is generated in the same way as the C+ class, except there is no planet injection. Patches and S/N curves are created using only the noise present in the images.
+
+
+#### 1.2. Working in Noise Regimes:
+The process of generating C+ and C- samples (a training set) is repeated thousands of times across different concentric annuli within the ADI residual image. These annuli are grouped into noise regimes, which are areas that share similar noise characteristics. NA-SODINN creates a separate training set for each noise regime, so the number of training sets depends on how many noise regimes are identified.
+
+To identify these noise regimes, NA-SODINN uses a novel technique called PCA-pmaps, which helps the model recognize where different types of noise dominate in the image. By training separately on each noise regime, the model can adapt better to different noise environments. Please, see [Cantero et al. 2023](https://doi.org/10.1051/0004-6361/202346085) for more information about noise regimes in NA-SODINN.
+
+#### 1.3. Data augmentation: 
+Note that the number of C- samples that can be generated from an ADI cube is directly limited by the number of pixels in the image field-of-view. Unlike C+ samples, where you can inject companions with varying fluxes at the same pixel and generate multiple samples, each pixel in the C- class provides only one sample. This is a constraint to consider, especially for deep learning, where the size of the dataset is crucial for avoiding underfitting and overfitting. Furthermore, because NA-SODINN operates within noise regimes, the size of each training set is further limited by the size of the noise regime itself. This is where data augmentation becomes essential. By augmenting the C- class through sequence averages, rotations and shifts, we can overcome these limitations and ensure that the dataset remains sufficiently large for effective training.
+
+
+---
+### 2. The model architecture
+The NA-SODINN network architecture is composed of two concatenated convolutional blocks. 
+
+- The first block contains a convolutional-LSTM ([Shi et al. 2015](https://papers.nips.cc/paper_files/paper/2015/hash/07563a3fe3bbe7e3ba84431ad9d055af-Abstract.html)) layer, hyperbolic tangent activation function, followed by a spatial 3D dropout ([Srivastava et al. 2014](https://jmlr.org/papers/v15/srivastava14a.html)) and a MaxPooling-3D (Boureau et al. 2010).
+- The second block contains the same except that it now has more kernels.
+
+These first two blocks extract the feature maps of patch sequences. After that, they are flattened, concatenated with their respective S/N curves, and sent to a
+fully connected dense layer. Then, a rectifier linear unit (ReLU, Nair & Hinton 2010) is applied to the output of this layer followed by a dropout regularization layer. Finally, the output layer of the network consists of a sigmoid unit.
+
+The network weights are initialized randomly using a Xavier uniform initializer, and are learned by back-propagation with a __binary cross-entropy__ cost function.
+
+
+---
+### 3. The inference process
+Once the models for each noise regime are trained, NA-SODINN begins the search for potential planetary candidates.
+
+The output of the process is a __confidence map__ (Fig.4). This map has the same layout as the original high-contrast image, but instead of displaying brightness or intensity, each pixel is assigned a score ranging from 0 to 1. This score represents the model’s confidence that an exoplanet signal is present at that specific location:
+
+- A score close to 0 means the model has low confidence that an exoplanet is present at that pixel.
+- A score close to 1 means the model has high confidence that an exoplanet signal is likely present at that pixel.
+
+The confidence score for each pixel is calculated based on the patch sequence and S/N curve extracted from that pixel in the ADI sequence.
+
+> But wait, is not there a risk of the model just recognizing the same noise patterns from the training data? Would not this limit its ability to generalize to new, unseen data?
+That’s a great question! You’re right to be concerned, but as mentioned before, NA-SODINN relies on data augmentation. When creating the C- class (noise samples) for training, we do not use the exact noise patterns from the ADI sequence. Instead, we apply augmentation techniques such as rotation, shifting, and averaging. This creates synthetic noise samples that maintain the same noise distribution but are different from the original data, helping the model generalize better. In other words, the inference samples used to generate the confidence map are not used for the training. 
+
+NA-SODINN applies each trained model to its corresponding noise regime, generating a confidence map specific to that regime. Finally, the individual maps from all noise regimes are combined into a single, comprehensive final detection map that highlights potential planetary signals across the entire image field-of-view.
+
+ ![NA-SODINN confidence map](../images/detmap.png)
+ *Figure 4: Example of a NA-SODINN confidence map and its thresholded maps. Credit: Cantero et al. 2023*
+
+This confidence map provides an intuitive way to identify regions where NA-SODINN believes exoplanets might be, helping to guide further investigation.
+
+---
+### 4. From confidence scores to detections
+The scores of a confidence map are not calibrated probabilities. A score of 0.55 can belong to a real companion at one separation and to a bright speckle at another, so a single threshold chosen by eye is not a reliable detection rule. NA-SODINN therefore selects one threshold per annulus from injection-recovery experiments ([Cantero et al. 2026](https://doi.org/10.1051/0004-6361/202660463)):
+
+1. After scoring an annulus, a set of synthetic cubes is built by injecting two fake companions with random fluxes and positions in that annulus.
+2. Each synthetic cube is scored again in the annulus, and true positives, false positives and false negatives are counted over a dense grid of thresholds.
+3. This gives one F1-score curve per synthetic cube. The curves are averaged, and the threshold at the maximum of the mean curve is kept for that annulus.
+
+The thresholds of all the annuli form a __threshold map__. Applying it to the confidence map gives the __F1 map__, a binary detection map (`thrmap_f1` in the outputs).
+
+---
+### 5. Contrast curves
+Since a confidence map has no flux or S/N units, the usual 5σ contrast curve does not apply. The detection limit is instead defined by completeness. At each separation, 20 fake companions are injected at different azimuths and their flux is adjusted until the requested fraction of them (95 % in the F150 paper) is recovered in the binary detection map. This is the slowest part of the pipeline and it is switched on with `estimate_contrast=True`.
