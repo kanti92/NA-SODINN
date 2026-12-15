@@ -38,23 +38,23 @@ The summary below walks through the training data, the model, the inference and 
 
 <p align="center"><sub><b>Figure 2</b> &nbsp;·&nbsp; <i>One training set per noise regime, a C+ and a C− sample of each</i></sub></p>
 
-**A CONVLSTM CLASSIFIER.** The classifier has two convolutional LSTM blocks, with 40 filters of 3 × 3 and 80 filters of 2 × 2, each followed by a 3D max-pooling over k and space, that read the patch sequence as a short video with k playing the role of time. Their features are flattened, concatenated with the S/N curve and passed to a dense layer of 128 units and a sigmoid output, about 380 000 parameters for 16 patches of 8 × 8 px, trained with a binary cross-entropy loss and early stopping on the validation accuracy (Fig. 3).
+**A CONVLSTM CLASSIFIER.** The classifier has two convolutional LSTM blocks, with 40 filters of 3 × 3 and 80 filters of 2 × 2, each followed by a 3D max-pooling over k and space, that read the patch sequence as a short video with k playing the role of time. Their features are flattened and joined to the S/N curve, the second input of the network, by a concatenation layer, then passed to a dense layer of 128 units and a sigmoid output, about 380 000 parameters for 16 patches of 8 × 8 px, trained with a binary cross-entropy loss and early stopping on the validation accuracy. One such network is trained for every noise regime (Fig. 3).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/training_dark.gif">
-  <img alt="The network drawn layer by layer with the activations of one C+ sample, input patch sequence, two ConvLSTM blocks with max-pooling, flatten and S/N curve, dense layer and sigmoid score, then the training epoch by epoch with the loss and accuracy, the scores of C+ and C- training samples moving towards 1 and 0, and the confidence map of the observation at every epoch" src="docs/figures/training.gif">
+  <img alt="For each noise regime, the network drawn layer by layer with the activations of one training sample, input patch sequence, two ConvLSTM blocks with max-pooling, flatten, concatenation with the S/N curve, dense layer and sigmoid score compared with the label through the binary cross-entropy loss and backpropagation, while the scores of C+ and C- training samples move towards 1 and 0 epoch by epoch" src="docs/figures/training.gif">
 </picture>
 
-<p align="center"><sub><b>Figure 3</b> &nbsp;·&nbsp; <i>The network, one C+ sample through its layers, and its training epoch by epoch</i></sub></p>
+<p align="center"><sub><b>Figure 3</b> &nbsp;·&nbsp; <i>Training per noise regime, one sample through the network and the scores epoch by epoch</i></sub></p>
 
-**INFERENCE.** At inference, every pixel of the observation is scored by the model of its noise regime, which gives a confidence map (Fig. 4). The scores are not calibrated probabilities, so one threshold per annulus is chosen by injection–recovery experiments, as the threshold that maximises the F1-score. Applying these thresholds gives a binary detection map. Figs. 1 to 4 come from one run on a public sequence of the Exoplanet Imaging Data Challenge that holds no companion, cropped to a small field to keep the run short, in which three fake planets were injected at known positions, circled at the end of Figs. 3 and 4.
+**INFERENCE.** At inference, every pixel of the observation is scored by the model of its noise regime, which gives a confidence map (Fig. 4). The scores are not calibrated probabilities, so one threshold per annulus is chosen by injection–recovery experiments, as the threshold that maximises the F1-score. Applying these thresholds gives a binary detection map. Figs. 1 to 4 come from one run on a public sequence of the Exoplanet Imaging Data Challenge that holds no companion, cropped to a small field to keep the run short, in which three fake planets were injected at known positions, circled at the end of Fig. 4.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/inference_dark.gif">
-  <img alt="Inference, the residual image after PCA, the confidence map filled annulus by annulus, the F1-score against the threshold for every annulus, and the binary detection map, with the three injected planets circled at the end" src="docs/figures/inference.gif">
+  <img alt="Inference, each pixel of the residual image passed through the model of its noise regime as a patch sequence and S/N curve, the confidence map filled annulus by annulus, then the F1-score against the threshold for every annulus and the binary detection map, with the three injected planets circled at the end" src="docs/figures/inference.gif">
 </picture>
 
-<p align="center"><sub><b>Figure 4</b> &nbsp;·&nbsp; <i>Inference, the confidence map annulus by annulus, then one F1-optimal threshold per annulus</i></sub></p>
+<p align="center"><sub><b>Figure 4</b> &nbsp;·&nbsp; <i>Inference per noise regime, the confidence map pixel by pixel, then one F1-optimal threshold per annulus</i></sub></p>
 
 **RESULTS.** In [Cantero et al. 2023](https://doi.org/10.1051/0004-6361/202346085), NA-SODINN detects more companions with fewer false positives than its predecessor SODINN and than annular PCA in the three noise regimes of a SPHERE sequence (Fig. 5a), and ranks first or second among the detection algorithms submitted to the Exoplanet Imaging Data Challenge (Fig. 5b). In [Cantero et al. 2026](https://doi.org/10.1051/0004-6361/202660463), applied to 150 stars observed with the SPHERE instrument on ESO's Very Large Telescope, it recovers all the known companions of the sample and reports 13 new candidates.
 

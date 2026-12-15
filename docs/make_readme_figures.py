@@ -6,8 +6,10 @@ themes of GitHub.
 
     --part regimes     Figure 1, the noise regimes (PCA-pmap and rejection rate per annulus).
     --part data        Figure 2, one training set per regime (a C+ and a C- sample of each).
-    --part training    Figure 3, the network and its training, epoch by epoch.
-    --part inference   Figure 4, the confidence map annulus by annulus, then the F1 thresholds.
+    --part training    Figure 3, the network with one training sample through it, regime by regime,
+                       and the scores of the training samples epoch by epoch.
+    --part inference   Figure 4, every pixel scored by the model of its regime, annulus by annulus,
+                       then one F1 threshold per annulus and the detection map.
 
 All parts read a cache written by the run (``--cache``, a torch file with the processed cube,
 the planets, the PCA-pmap, the regimes, the training samples and history, the weights after
@@ -31,7 +33,6 @@ import matplotlib.pyplot as plt                                   # noqa: E402
 from matplotlib.colors import to_rgb                              # noqa: E402
 from matplotlib.patches import (Circle, FancyArrowPatch, FancyBboxPatch, Patch,  # noqa: E402
                                 Rectangle, Wedge)
-from matplotlib.ticker import MaxNLocator                         # noqa: E402
 from PIL import Image                                             # noqa: E402
 from scipy.spatial import cKDTree                                 # noqa: E402
 import vip_hci as vip                                             # noqa: E402
@@ -515,180 +516,161 @@ def activations(model, mlar, snr):
                 score=float(score), p1=tuple(p1.shape[1:]), p2=tuple(p2.shape[1:]))
 
 
-def confidence_map(cache, models):
-    """Confidence map of the observation, each annulus scored by the model of its regime."""
-    fwhm = cache['fwhm']
-    det = np.full(cache['detmap'].shape, np.nan)
-    for reg, model in zip(cache['per_regime'], models):
-        for sep in reg['regime']:
-            s = cache['inference'][sep * fwhm]
-            det[s['y'], s['x']] = scores(model, s['mlar'], s['snr'])
-    return det
+def strip(fig, x, y, patches, size, colour, step=0.08, n=5):
+    """A few patches of a sequence drawn as an offset stack."""
+    idx = np.linspace(0, len(patches) - 1, n).round().astype(int)
+    for k, i in enumerate(idx):
+        a = box(fig, x + k * step, y + k * step, size, size)
+        a.imshow(patches[i], origin='lower', cmap=P['cmap'], interpolation='nearest')
+        for sp in a.spines.values():
+            sp.set_color(colour), sp.set_linewidth(1.0)
 
 
 def training_anim(cache_path, out):
     cache = load_cache(cache_path)
     regs = cache['per_regime']
-    # the regime shown, the one whose first epoch is the furthest from a perfect validation accuracy
-    main = min(range(len(regs)), key=lambda i: regs[i]['hist']['val_accuracy'][0])
-    reg = regs[main]
-    n_ep = max(len(r['snapshots']) for r in regs)
-    fld = Field(cache, residual(cache))
-    samp = reg['samples']
-    cp = samp['cp'][..., 0] if samp['cp'].ndim == 5 else samp['cp']
-    j0 = int(np.argmax(samp['snr_cp'][:, 0]))     # C+ sample followed through the network
-    sc_p, sc_n, maps, acts = [], [], [], []
-    for e in range(n_ep + 1):
-        models = [make_model(r, None if e == 0 else r['snapshots'][min(e, len(r['snapshots'])) - 1]) for r in regs]
-        m = models[main]
-        sc_p.append(scores(m, samp['cp'], samp['snr_cp']))
-        sc_n.append(scores(m, samp['cm'], samp['snr_cm']))
-        maps.append(confidence_map(cache, models))
-        acts.append(activations(m, cp[j0], samp['snr_cp'][j0]))
-    hist = reg['hist']
-    best = int(np.argmax(hist['val_accuracy'])) + 1
-    final = np.where(np.isnan(maps[-1]), np.nan, cache['detmap'])
-    rng = np.random.default_rng(SEED)
-    jit_p = rng.uniform(-0.28, 0.28, len(sc_p[0]))
-    jit_n = rng.uniform(-0.28, 0.28, len(sc_n[0]))
-    # feature maps shown, the most active channels of the trained network for this sample (last step)
-    ch1 = np.argsort(acts[best]['h1'][-1].std(axis=(1, 2)))[::-1][:4]
-    ch2 = np.argsort(acts[best]['h2'][-1].std(axis=(1, 2)))[::-1][:4]
-    t1, c1, p1 = acts[0]['h1'].shape[:3]
-    t2, c2, p2 = acts[0]['h2'].shape[:3]
-    pool1, pool2 = acts[0]['p1'], acts[0]['p2']
-    x_in, s_in = cp[j0], samp['snr_cp'][j0]
-    W, H = 12.0, 8.7
+    W, H = 12.0, 6.8
+    y0, mid = 3.6, 4.1      # bottom and middle of the network row
 
-    def stack(fig, x, y, imgs, size, colour, step=0.08):
-        for k, im in enumerate(imgs):
-            a = box(fig, x + k * step, y + k * step, size, size)
-            a.imshow(im, origin='lower', cmap=P['cmap'], interpolation='nearest')
-            for sp in a.spines.values():
-                sp.set_color(colour), sp.set_linewidth(1.0)
+    def label(fig, x, name, sub):
+        text(fig, x, y0 - 0.08, name, ha='center', va='top', fontsize=10.5, fontweight='bold')
+        text(fig, x, y0 - 0.33, sub, ha='center', va='top', fontsize=9, color=P['sub'])
 
-    def label(x, y0, name, sub, fig):
-        text(fig, x, y0 - 0.05, name, ha='center', va='top', fontsize=10.5, fontweight='bold')
-        text(fig, x, y0 - 0.3, sub, ha='center', va='top', fontsize=9, color=P['sub'])
-
-    def network(fig, e, reveal):
-        A = acts[e]
-        y0, mid = 5.15, 5.95
+    def network(fig, A, patches, snr, lab, reveal, chans):
         on = P['accent_text']
-        title(fig, 0.45, H - 1.15, '(a) The network, one C+ sample through it',
-              'the patch sequence is read as a short video with k as time, '
-              'feature maps after the last step', ha='left')
+        col = P['pos'] if lab == 1 else P['neg']
+        title(fig, 0.45, H - 1.0, '(a) The network, one training sample through it',
+              'k plays the role of time, the S/N curve joins before the dense layer', ha='left')
+        t, c1, p = A['h1'].shape[:3]
+        t2, c2, p2 = A['h2'].shape[:3]
         if reveal >= 0:
-            stack(fig, 0.45, y0 + 0.3, [x_in[k] for k in (0, 3, 7, 11, 15)], 0.8, P['pos'], step=0.1)
-            label(1.05, y0, 'input', '{} patches of {} × {} px'.format(t1, p1, p1), fig)
-        for b, (x, nf, ks, t, c, p, imgs, pool) in enumerate((
-                (2.35, c1, '3×3', t1, c1, p1, [A['h1'][-1][i] for i in ch1], pool1),
-                (4.55, c2, '2×2', t2, c2, p2, [A['h2'][-1][i] for i in ch2], pool2))):
+            strip(fig, 0.45, y0 + 0.05, patches, 0.8, col, step=0.09)
+            label(fig, 1.05, 'Input', '{} patches of {} × {} px'.format(t, p, p))
+        steps = ((2.0, 'ConvLSTM2D', '{} filters 3 × 3'.format(c1), '{} × {} × {} × {}'.format(t, p, p, c1),
+                  [A['h1'][-1][i] for i in chans[0]], A['p1']),
+                 (3.95, 'ConvLSTM2D', '{} filters 2 × 2'.format(c2), '{} × {} × {} × {}'.format(t2, p2, p2, c2),
+                  [A['h2'][-1][i] for i in chans[1]], A['p2']))
+        for b, (x, name, sub, shape, imgs, pool) in enumerate(steps):
             if reveal >= 1 + 2 * b:
-                arrow(fig, x - 0.5, mid, x - 0.1, mid, on)
-                stack(fig, x, y0 + 0.35, imgs, 0.75, P['border'])
-                label(x + 0.5, y0, 'ConvLSTM', '{} filters {}'.format(nf, ks), fig)
-                text(fig, x + 0.5, y0 + 1.5, '{} × {} × {} × {}'.format(t, p, p, c), ha='center', va='bottom',
-                     fontsize=8.5, color=P['sub'])
+                arrow(fig, x - 0.42, mid, x - 0.08, mid, on)
+                for k, im in enumerate(imgs):
+                    a = box(fig, x + k * 0.07, y0 + 0.15 + k * 0.07, 0.7, 0.7)
+                    a.imshow(im, origin='lower', cmap=P['cmap'], interpolation='nearest')
+                label(fig, x + 0.45, name, sub)
+                text(fig, x + 0.45, y0 + 1.15, shape, ha='center', va='bottom', fontsize=8.5, color=P['sub'])
             if reveal >= 2 + 2 * b:
-                xp = x + 1.3
-                arrow(fig, xp, mid, xp + 0.6, mid, on)
-                text(fig, xp + 0.3, mid + 0.1, 'max-pool', ha='center', va='bottom', fontsize=8.5, color=P['sub'])
-                text(fig, xp + 0.3, mid - 0.08, '{} × {} × {} × {}'.format(pool[1], pool[2], pool[3], pool[0]),
+                arrow(fig, x + 1.0, mid, x + 1.88, mid, on)
+                text(fig, x + 1.44, mid + 0.08, 'MaxPool3D', ha='center', va='bottom', fontsize=8.5,
+                     color=P['sub'])
+                text(fig, x + 1.44, mid - 0.06, '{} × {} × {} × {}'.format(pool[1], pool[2], pool[3], pool[0]),
                      ha='center', va='top', fontsize=8, color=P['sub'])
         if reveal >= 5:
-            x = 6.85
             f = A['flat']
-            a = box(fig, x, y0 + 0.3, 0.3, 1.1)
-            a.imshow(f[:f.size - f.size % 8].reshape(-1, 8), cmap=P['cmap'], aspect='auto',
-                     interpolation='nearest')
-            text(fig, x + 0.45, mid, '+', ha='center', va='center', fontsize=13, color=P['sub'])
-            a2 = fig.add_axes(((x + 0.62) / W, (y0 + 0.3) / H, 0.45 / W, 1.1 / H))
-            style_plot(a2)
-            a2.plot(s_in, PCS, color=P['pos'], lw=1.4)
-            a2.set_xticks([]), a2.set_yticks([])
-            label(x + 0.55, y0, 'flatten + S/N', '{} + {} values'.format(f.size, len(s_in)), fig)
+            a = box(fig, 5.92, y0, 0.26, 1.0)
+            a.imshow(f[:f.size - f.size % 8].reshape(-1, 8), cmap=P['cmap'], aspect='auto', interpolation='nearest')
+            label(fig, 6.05, 'Flatten', str(f.size))
         if reveal >= 6:
-            x = 8.4
-            arrow(fig, x - 0.4, mid, x - 0.06, mid, on)
-            a = box(fig, x, y0 + 0.3, 0.3, 1.1)
-            a.imshow(A['dense'].reshape(-1, 4), cmap=P['cmap'], aspect='auto', interpolation='nearest')
-            label(x + 0.15, y0, 'dense', '{} units'.format(A['dense'].size), fig)
-        if reveal >= 7:
-            x = 9.15
-            arrow(fig, x - 0.4, mid, x - 0.02, mid, on)
-            col = P['pos'] if A['score'] >= 0.5 else P['neg']
-            rbox(fig, x, mid - 0.42, x + 1.2, mid + 0.42, col, lw=2.0)
-            text(fig, x + 0.6, mid + 0.08, '{:.2f}'.format(A['score']), ha='center', va='center', fontsize=17,
-                 fontweight='bold', color=col)
-            text(fig, x + 0.6, mid - 0.24, 'score', ha='center', va='center', fontsize=9, color=P['sub'])
-            label(x + 0.6, y0, 'sigmoid', 'probability of C+', fig)
-            text(fig, 10.7, mid, 'vs', ha='center', va='center', fontsize=12, color=P['sub'])
-            rbox(fig, 11.0, mid - 0.42, 11.7, mid + 0.42, P['border'])
-            text(fig, 11.35, mid + 0.08, '1', ha='center', va='center', fontsize=17, fontweight='bold')
-            text(fig, 11.35, mid - 0.24, 'label', ha='center', va='center', fontsize=9, color=P['sub'])
-
-    def picture(e, reveal=7, end=False):
-        fig = new_fig(W, H)
-        card(fig, 0.15, 0.15, W - 0.15, H - 0.15)
-        header(fig, 'untrained network (random weights)' if e == 0 else
-               'best epoch ({}) restored, the model kept'.format(best) if end else
-               'epoch {} of {}'.format(e, n_ep))
-        network(fig, best if end else e, reveal)
-        fig.add_artist(plt.Line2D([0.4 / W, (W - 0.4) / W], [4.25 / H, 4.25 / H], color=P['border'], lw=0.8))
-        ep = np.arange(1, len(hist['loss']) + 1)
-        y0, h = 0.7, 2.55
-        # (b) loss and accuracy
-        for i, (key, name) in enumerate((('loss', 'Loss'), ('accuracy', 'Accuracy'))):
-            a = fig.add_axes((0.75 / W, (y0 + i * 1.4) / H, 3.0 / W, 1.0 / H))
+            arrow(fig, 6.24, mid, 6.82, mid, on)
+            text(fig, 7.0, mid, '⊕', ha='center', va='center', fontsize=24, color=P['accent_text'])
+            label(fig, 7.0, 'Concatenate', '{} + {}'.format(A['flat'].size, len(snr)))
+            a = fig.add_axes((6.62 / W, (y0 + 1.25) / H, 0.75 / W, 0.55 / H))
             style_plot(a)
-            k = min(e, len(ep))
-            a.plot(ep[:k], hist[key][:k], color=P['train'], lw=1.6, label='training')
-            a.plot(ep[:k], hist['val_' + key][:k], color=P['neg'], lw=1.8, label='validation')
-            a.set_xlim(0.5, n_ep + 0.5)
-            a.xaxis.set_major_locator(MaxNLocator(integer=True))
-            vals = np.r_[hist[key], hist['val_' + key]]
-            a.set_ylim(vals.min() - 0.05 * np.ptp(vals), vals.max() + 0.05 * np.ptp(vals))
-            if end:
-                a.axvline(best, color=P['accent_text'], lw=1.2, ls='--')
-            a.set_ylabel(name, fontsize=10)
-            if i == 0:
-                a.set_xlabel('epoch', fontsize=10, labelpad=1)
-            else:
-                a.set_xticklabels([])
-                a.legend(fontsize=9, frameon=False, loc='lower right', labelcolor=P['sub'])
-        title(fig, 2.25, y0 + h + 0.5, '(b) Loss and accuracy',
-              'binary cross-entropy, regime {}, {}'.format(main + 1, span(reg['regime'])))
-        # (c) scores of training samples
-        j = best if end else e
-        a = fig.add_axes((4.55 / W, (y0 + 0.3) / H, 3.0 / W, (h - 0.3) / H))
-        style_plot(a)
-        a.scatter(sc_p[j], 1 + jit_p, s=14, color=P['pos'], alpha=0.85, lw=0)
-        a.scatter(sc_n[j], 0 + jit_n, s=14, color=P['neg'], alpha=0.85, lw=0)
-        a.axvline(0.5, color=P['border'], lw=1.0, ls='--')
-        a.set_xlim(-0.03, 1.03), a.set_ylim(-0.6, 1.6)
-        a.set_yticks([0, 1]), a.set_yticklabels(['C−', 'C+'], fontsize=11)
-        a.set_xlabel('score', fontsize=10)
-        title(fig, 6.05, y0 + h + 0.5, '(c) Scores of training samples', 'C+ should go to 1, C− to 0')
-        # (d) confidence map
-        side = 2.7
-        a = box(fig, 8.55, y0, side, side)
-        show_map(a, fld.crop(final if end else maps[e]), P['cmap'], 0, 1)
-        a.set_facecolor(P['card'])
-        if end:
-            fld.planets(a, 'white')
-        title(fig, 8.55 + side / 2, y0 + h + 0.5, '(d) Confidence map',
-              'the observation scored at this epoch')
-        return to_image(fig)
+            a.plot(PCS, snr, color=col, lw=1.5)
+            a.set_xticks([]), a.set_yticks([])
+            text(fig, 7.0, y0 + 1.88, 'S/N curve, input 2', ha='center', va='bottom', fontsize=9, color=P['sub'])
+            arrow(fig, 7.0, y0 + 1.22, 7.0, mid + 0.24, on)
+        if reveal >= 7:
+            arrow(fig, 7.2, mid, 7.82, mid, on)
+            a = box(fig, 7.87, y0, 0.26, 1.0)
+            a.imshow(A['dense'].reshape(-1, 4), cmap=P['cmap'], aspect='auto', interpolation='nearest')
+            label(fig, 8.0, 'Dense', '{}, ReLU'.format(A['dense'].size))
+        if reveal >= 8:
+            arrow(fig, 8.19, mid, 8.52, mid, on)
+            sc = A['score']
+            c = P['pos'] if sc >= 0.5 else P['neg']
+            rbox(fig, 8.57, mid - 0.42, 9.47, mid + 0.42, c, lw=2.0)
+            text(fig, 9.02, mid + 0.08, '{:.2f}'.format(sc), ha='center', va='center', fontsize=17,
+                 fontweight='bold', color=c)
+            text(fig, 9.02, mid - 0.24, 'score', ha='center', va='center', fontsize=9, color=P['sub'])
+            label(fig, 9.02, 'Dense 1', 'sigmoid')
+            text(fig, 9.72, mid, 'vs', ha='center', va='center', fontsize=12, color=P['sub'])
+            rbox(fig, 9.95, mid - 0.42, 10.5, mid + 0.42, col)
+            text(fig, 10.22, mid + 0.08, str(lab), ha='center', va='center', fontsize=17, fontweight='bold', color=col)
+            text(fig, 10.22, mid - 0.24, 'label', ha='center', va='center', fontsize=9, color=P['sub'])
+            loss = abs(-np.log(max(sc if lab == 1 else 1 - sc, 1e-7)))
+            rbox(fig, 10.75, mid - 0.42, 11.6, mid + 0.42, P['border'])
+            text(fig, 11.18, mid + 0.08, '{:.3f}'.format(loss), ha='center', va='center', fontsize=15,
+                 fontweight='bold')
+            text(fig, 11.18, mid - 0.24, 'BCE loss', ha='center', va='center', fontsize=9, color=P['sub'])
+            arrow(fig, 10.55, mid, 10.7, mid, P['sub'])
+        if reveal >= 9:
+            Wf, Hf = fig.get_size_inches()
+            yb = 2.75
+            fig.add_artist(plt.Line2D([11.18 / Wf, 11.18 / Wf], [(mid - 0.45) / Hf, yb / Hf], ls='--',
+                                      color=P['neg'], lw=1.3))
+            fig.add_artist(FancyArrowPatch((11.18 / Wf, yb / Hf), (1.05 / Wf, yb / Hf), transform=fig.transFigure,
+                                           arrowstyle='-|>', mutation_scale=13, color=P['neg'], lw=1.3, ls='--'))
+            text(fig, 6.0, yb + 0.05, 'backpropagation, Adam updates every weight to reduce the loss',
+                 ha='center', va='bottom', fontsize=9.5, color=P['neg'])
 
     frames, durations = [], []
-    for r in range(8):      # the network drawn layer by layer, with random weights
-        frames.append(picture(0, reveal=r)), durations.append(700)
-    durations[-1] = 1800
-    for e in range(1, n_ep + 1):
-        frames.append(picture(e)), durations.append(800 if e < 4 else 400)
-    durations[-1] = 1500
-    frames.append(picture(n_ep, end=True)), durations.append(6000)
+    for r, reg in enumerate(regs):
+        samp = reg['samples']
+        cp = samp['cp'][..., 0] if samp['cp'].ndim == 5 else samp['cp']
+        cm = samp['cm'][..., 0] if samp['cm'].ndim == 5 else samp['cm']
+        jp = int(np.argmax(samp['snr_cp'][:, 0]))
+        jn = 0
+        n_ep = len(reg['snapshots'])
+        best = int(np.argmax(reg['hist']['val_accuracy'])) + 1
+        epochs = sorted({e for e in (0, 1, 2, 3, 5, 10, 20, n_ep) if e <= n_ep})
+        models = {e: make_model(reg, None if e == 0 else reg['snapshots'][e - 1]) for e in epochs + [best]}
+        final = make_model(reg, reg['snapshots'][best - 1])
+        chans = (np.argsort(activations(final, cp[jp], samp['snr_cp'][jp])['h1'][-1].std(axis=(1, 2)))[::-1][:4],
+                 np.argsort(activations(final, cp[jp], samp['snr_cp'][jp])['h2'][-1].std(axis=(1, 2)))[::-1][:4])
+        rng = np.random.default_rng(SEED)
+        jit_p = rng.uniform(-0.28, 0.28, len(cp))
+        jit_n = rng.uniform(-0.28, 0.28, len(cm))
+        smp_n = int(samp['n_train'][0] + samp['n_valid'][0])
+
+        def picture(e, lab, reveal=9, end=False):
+            m = models[e]
+            patches, snr = (cp[jp], samp['snr_cp'][jp]) if lab == 1 else (cm[jn], samp['snr_cm'][jn])
+            A = activations(m, patches, snr)
+            fig = new_fig(W, H)
+            card(fig, 0.15, 0.15, W - 0.15, H - 0.15)
+            head = 'regime {} of {}, {}, '.format(r + 1, len(regs), span(reg['regime']))
+            head += ('untrained network (random weights)' if e == 0 else
+                     'best epoch ({}) restored, the model of this regime'.format(e) if end else
+                     'epoch {} of {}'.format(e, n_ep))
+            header(fig, head)
+            network(fig, A, patches, snr, lab, reveal, chans)
+            # (b) scores of the training samples at this epoch
+            a = fig.add_axes((1.0 / W, 0.6 / H, 5.6 / W, 1.15 / H))
+            style_plot(a)
+            a.scatter(scores(m, cp, samp['snr_cp']), 1 + jit_p, s=13, color=P['pos'], alpha=0.85, lw=0)
+            a.scatter(scores(m, cm, samp['snr_cm']), 0 + jit_n, s=13, color=P['neg'], alpha=0.85, lw=0)
+            a.axvline(0.5, color=P['border'], lw=1.0, ls='--')
+            a.set_xlim(-0.02, 1.02), a.set_ylim(-0.55, 1.55)
+            a.set_yticks([0, 1]), a.set_yticklabels(['C−', 'C+'], fontsize=10.5)
+            a.set_xlabel('score', fontsize=10, labelpad=1)
+            title(fig, 0.45, 2.15, '(b) Scores of training samples', 'C+ should go to 1 and C− to 0', ha='left')
+            # (c) the training set of the regime
+            title(fig, 7.3, 2.15, '(c) Training set of regime {}'.format(r + 1), None, ha='left')
+            for i, s in enumerate(('{} C+ and {} C− samples, annuli {}'.format(smp_n, smp_n, span(reg['regime'])),
+                                   '80 % for training, 20 % for validation',
+                                   'mini-batches of 64, Adam, binary cross-entropy',
+                                   'the weights of the best validation epoch are kept')):
+                text(fig, 7.3, 1.65 - i * 0.32, s, ha='left', va='center', fontsize=10, color=P['sub'])
+            return to_image(fig)
+
+        for rv in range(10):        # the first sample drawn through the network layer by layer
+            frames.append(picture(0, 1, reveal=rv)), durations.append(650)
+        durations[-1] = 1500
+        frames.append(picture(0, 0)), durations.append(1500)
+        for e in epochs[1:]:
+            frames.append(picture(e, 1)), durations.append(1000)
+            frames.append(picture(e, 0)), durations.append(1000)
+        frames.append(picture(best, 1, end=True)), durations.append(3500)
     save_gif(frames, durations, out)
 
 
@@ -702,69 +684,112 @@ def inference_anim(cache_path, out):
     c = fld.c
     yy, xx = np.indices(det.shape)
     rr = np.hypot(xx - c[0], yy - c[1])
-    anns = []   # (sep in lambda/D, F1 curve, threshold, list of thresholds)
-    for reg in cache['per_regime']:
+    anns = []   # (sep in lambda/D, regime index, F1 curve, threshold, list of thresholds)
+    for r, reg in enumerate(cache['per_regime']):
         for i, sep in enumerate(reg['regime']):
-            anns.append((sep, reg['f1_curves'][i], reg['thresholds'][i], reg['list_thr']))
+            anns.append((sep, r, reg['f1_curves'][i], reg['thresholds'][i], reg['list_thr']))
     anns.sort(key=lambda a: a[0])
-    n = len(anns)
+    n, nreg = len(anns), len(cache['per_regime'])
+    psize = cache['per_regime'][0]['patch']
+    W, H = 12.0, 5.0
+    side, y0 = 2.75, 0.5
+    xl, xr = 0.45, 8.8
 
     def in_ann(k):
         return (rr < (anns[k][0] + 0.5) * fwhm) & fld.inside if k >= 0 else np.zeros_like(rr, bool)
 
-    def ring(ax, sep):
-        for r in (sep - fwhm / 2, sep + fwhm / 2):
-            ax.add_patch(Circle(c, r, fill=False, lw=1.3, ec=P['neg']))
+    def ring(ax, sep, colour):
+        for rad in ((sep - 0.5) * fwhm, (sep + 0.5) * fwhm):
+            ax.add_patch(Circle(c, rad, fill=False, lw=1.3, ec=colour))
+
+    def pixel(k):
+        """The pixel of the annulus with the highest score, its inputs and its score."""
+        s = cache['inference'][anns[k][0] * fwhm]
+        sc = cache['detmap'][s['y'], s['x']]
+        j = int(np.argmax(sc))
+        mlar = s['mlar'][j][..., 0] if s['mlar'].ndim == 5 else s['mlar'][j]
+        return int(s['x'][j]), int(s['y'][j]), mlar, s['snr'][j], float(sc[j])
 
     def picture(phase, k, end=False):
-        W, H = 12.0, 4.6
         fig = new_fig(W, H)
         card(fig, 0.15, 0.15, W - 0.15, H - 0.15)
-        side, y0 = 2.6, 0.55
-        xs = (0.45, 3.35, 6.25, 9.15)
-        a = box(fig, xs[0], y0, side, side)
-        fld.draw(a, resid)
-        title(fig, xs[0] + side / 2, y0 + side + 0.62, '(a) Residual image', 'PCA with k = 5 components')
-        a = box(fig, xs[1], y0, side, side)
-        shown = in_ann(k if phase == 0 else n - 1)
-        show_map(a, np.where(shown, det, np.nan), P['cmap'], 0, 1)
-        a.set_facecolor(P['card'])
+        sep, r = anns[k][0], anns[k][1]
+        if end:
+            header(fig, 'detection map, the {} injected planets circled'.format(len(cache['truth'])))
+        elif phase == 0:
+            header(fig, 'scoring, annulus {} λ/D with the model of regime {} of {}'.format(sep, r + 1, nreg))
+        else:
+            header(fig, 'thresholding, annulus {} λ/D'.format(sep))
+        ty = y0 + side + 0.45
         if phase == 0:
-            ring(a, anns[k][0] * fwhm)
-        title(fig, xs[1] + side / 2, y0 + side + 0.62, '(b) Confidence map',
-              'scored annulus by annulus' if phase == 0 else 'all annuli scored')
-        a = fig.add_axes(((xs[2] + 0.45) / W, (y0 + 0.4) / H, (side - 0.45) / W, (side - 0.4) / H))
-        style_plot(a)
-        a.set_xlim(0, 1), a.set_ylim(0, 1.05)
-        a.set_xlabel('threshold', fontsize=10), a.set_ylabel('mean F1', fontsize=10)
-        if phase == 1:
-            sep, f1, t, lt = anns[k]
+            # (a) residual image with the pixel being scored
+            x, y, mlar, snr, sc = pixel(k)
+            a = box(fig, xl, y0, side, side)
+            fld.draw(a, resid)
+            ring(a, sep, P['spk'] if is_speckle(cache, cache['regimes'][r]) else P['bck'])
+            a.add_patch(Rectangle((x - fld.lo - psize / 2, y - fld.lo - psize / 2), psize, psize, fill=False,
+                                  lw=2.0, ec='white'))
+            title(fig, xl + side / 2, ty, '(a) Residual image', 'the pixel being scored, in white')
+            # (b) the pixel through the model of its regime
+            title(fig, 5.95, ty, '(b) One pixel through the model', 'its patch sequence and S/N curve, as in training')
+            for j, kk in enumerate(SHOWN):
+                a = box(fig, 3.65 + (j % 4) * 0.5, y0 + 1.75 - (j // 4) * 0.52, 0.45, 0.45)
+                a.imshow(mlar[list(PCS).index(kk)], origin='lower', cmap=P['cmap'], interpolation='nearest')
+            a = fig.add_axes((3.7 / W, (y0 + 0.2) / H, 1.85 / W, 0.75 / H))
+            style_plot(a)
+            a.plot(PCS, snr, color=P['accent_text'], lw=1.5)
+            a.set_xticks([1, 8, 16]), a.set_yticks([])
+            a.set_xlabel('k', fontsize=9, labelpad=0, style='italic')
+            arrow(fig, 5.75, y0 + 1.4, 6.2, y0 + 1.4, P['accent_text'])
+            ec = P['spk'] if is_speckle(cache, cache['regimes'][r]) else P['bck']
+            rbox(fig, 6.25, y0 + 0.95, 7.2, y0 + 1.85, ec)
+            text(fig, 6.72, y0 + 1.5, 'model', ha='center', va='center', fontsize=11, fontweight='bold')
+            text(fig, 6.72, y0 + 1.22, 'regime {}'.format(r + 1), ha='center', va='center', fontsize=9.5,
+                 color=P['sub'])
+            arrow(fig, 7.25, y0 + 1.4, 7.6, y0 + 1.4, P['accent_text'])
+            cc = P['pos'] if sc >= 0.5 else P['neg']
+            text(fig, 8.05, y0 + 1.48, '{:.2f}'.format(sc), ha='center', va='center', fontsize=16,
+                 fontweight='bold', color=cc)
+            text(fig, 8.05, y0 + 1.18, 'score', ha='center', va='center', fontsize=9, color=P['sub'])
+            # (c) confidence map filled annulus by annulus
+            a = box(fig, xr, y0, side, side)
+            show_map(a, np.where(in_ann(k), det, np.nan), P['cmap'], 0, 1)
+            a.set_facecolor(P['card'])
+            ring(a, sep, 'white')
+            title(fig, xr + side / 2, ty, '(c) Confidence map', 'every pixel of the annulus scored')
+        else:
+            sep, r, f1, t, lt = anns[k]
+            a = box(fig, xl, y0, side, side)
+            show_map(a, np.where(in_ann(n - 1), det, np.nan), P['cmap'], 0, 1)
+            a.set_facecolor(P['card'])
+            if not end:
+                ring(a, sep, 'white')
+            title(fig, xl + side / 2, ty, '(a) Confidence map', 'all annuli scored')
+            a = fig.add_axes((4.3 / W, (y0 + 0.4) / H, 3.3 / W, (side - 0.4) / H))
+            style_plot(a)
+            a.set_xlim(0, 1), a.set_ylim(0, 1.05)
+            a.set_xlabel('threshold', fontsize=10), a.set_ylabel('mean F1', fontsize=10)
             a.plot(lt, f1, color=P['accent_text'], lw=1.8)
             a.axvline(t, color=P['neg'], lw=1.3, ls='--')
             a.text(t, 0.05, ' {:.2f}'.format(t), color=P['neg'], fontsize=10, ha='left')
-            sub = 'annulus at {} λ/D, injection–recovery'.format(sep)
-        else:
-            sub = 'injection–recovery, per annulus'
-        title(fig, xs[2] + side / 2, y0 + side + 0.62, '(c) F1-score against threshold', sub)
-        a = box(fig, xs[3], y0, side, side)
-        done = in_ann(k if phase == 1 else -1)
-        show_map(a, np.where(done, thr, np.nan), 'gray', 0, 1)
-        a.set_facecolor(P['card'])
-        if phase == 1 and not end:
-            ring(a, anns[k][0] * fwhm)
-        if end:
-            fld.planets(a, P['pos'], lw=1.6)
-        title(fig, xs[3] + side / 2, y0 + side + 0.62, '(d) Detection map',
-              'the {} injected planets circled'.format(len(cache['truth'])) if end else
-              'pixels above the F1 threshold')
+            title(fig, 5.95, ty, '(b) F1-score against threshold',
+                  'injection–recovery in the annulus at {} λ/D'.format(sep))
+            a = box(fig, xr, y0, side, side)
+            show_map(a, np.where(in_ann(k), thr, np.nan), 'gray', 0, 1)
+            a.set_facecolor(P['card'])
+            if end:
+                fld.planets(a, P['pos'], lw=1.6)
+            else:
+                ring(a, sep, P['neg'])
+            title(fig, xr + side / 2, ty, '(c) Detection map', 'pixels above the threshold of their annulus')
         return to_image(fig)
 
     frames, durations = [], []
     for k in range(n):
-        frames.append(picture(0, k)), durations.append(900)
+        frames.append(picture(0, k)), durations.append(1600 if k < 2 else 1100)
     for k in range(n):
-        frames.append(picture(1, k)), durations.append(1100)
-    frames.append(picture(1, n - 1, end=True)), durations.append(7000)
+        frames.append(picture(1, k)), durations.append(1300 if k < 2 else 900)
+    frames.append(picture(1, n - 1, end=True)), durations.append(6000)
     save_gif(frames, durations, out)
 
 
