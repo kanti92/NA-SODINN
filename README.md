@@ -74,7 +74,7 @@ The summary below walks through the training data, the model, the inference and 
 <p align="center"><sub><b>Figure 6</b> &nbsp;·&nbsp; <i>Published results (<a href="https://doi.org/10.1051/0004-6361/202346085">Cantero et al. 2023</a>). (a) ROC curves in three noise regimes of a SPHERE sequence. (b) Rankings of the first Exoplanet Imaging Data Challenge, scores added over its three instruments</i></sub></p>
 
 <p align="center">
-  <img src="docs/figures/results_2026.png" width="100%" alt="Published results of NA-SODINN on 150 SPHERE stars. Detection maps in the H2 and H3 bands, confidence maps and binary maps after the F1 thresholds, for HR 8799 with its three planets c, d and e, and for Smethells 20 with its three new candidates.">
+  <img src="docs/figures/detection_maps_2026.png" width="100%" alt="Published results of NA-SODINN on 150 SPHERE stars. Detection maps in the H2 and H3 bands, confidence maps and binary maps after the F1 thresholds, for HR 8799 with its three planets c, d and e, and for Smethells 20 with its three new candidates.">
 </p>
 
 <p align="center"><sub><b>Figure 7</b> &nbsp;·&nbsp; <i>Published results (<a href="https://doi.org/10.1051/0004-6361/202660463">Cantero et al. 2026</a>). Confidence maps and binary maps after the F1 thresholds, in the H2 and H3 bands. (a) The known planets of HR 8799. (b) The new candidates around Smethells 20</i></sub></p>
