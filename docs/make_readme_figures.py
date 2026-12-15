@@ -412,7 +412,6 @@ def data_anim(cache_path, out):
     cw = (W - 0.3) / nreg                  # width of the column of a regime
     side, iy = 2.6, 2.45                   # residual image
     pw, gap = 0.29, 0.035                  # patches of the current sample
-    tw, tg = 0.27, 0.05                    # thumbnails of the collected samples
     yy, xx = np.indices(img.shape)
 
     def image_with(i, n):
@@ -497,27 +496,27 @@ def data_anim(cache_path, out):
                 for t, s in enumerate(('repeated at random pixels', 'of the annuli of the regime,',
                                        'then augmented by averages,', 'rotations and shifts')):
                     text(fig, xs, 4.6 - t * 0.33, s, ha='left', va='center', fontsize=10.5, color=P['sub'])
-            # the samples collected so far
+            # the samples collected so far, each one a patch sequence drawn as a small stack
+            sw, st, sn = 0.24, 0.035, 5          # patch size, offset and number of patches of a stack
+            pitch = sw + (sn - 1) * st + 0.05
             for row, (key, m, cc, lab, total) in enumerate((('cp', npl, P['pos'], 'C+', ntot),
                                                             ('cm', nneg, P['neg'], 'C−', ntot))):
-                y = 1.45 - row * 0.5
-                text(fig, x0 + 0.15, y + tw / 2, lab, ha='left', va='center', fontsize=10.5, fontweight='bold',
+                y = 1.25 - row * 0.6
+                text(fig, x0 + 0.15, y + 0.2, lab, ha='left', va='center', fontsize=10.5, fontweight='bold',
                      color=cc)
                 for t in range(NDEMO):
-                    a = box(fig, x0 + 0.55 + t * (tw + tg), y, tw, tw)
+                    xt = x0 + 0.55 + t * pitch
                     if t < m:
-                        a.imshow(d['{}{}'.format(key, i)][t][list(PCS).index(5)], origin='lower', cmap=P['cmap'],
-                                 interpolation='nearest')
-                        for sp in a.spines.values():
-                            sp.set_color(cc), sp.set_linewidth(1.0)
+                        strip(fig, xt, y, d['{}{}'.format(key, i)][t], sw, cc, step=st, n=sn)
                     else:
-                        a.set_facecolor(P['card'])
-                count = '{} samples'.format(total) if stage == 2 else '{} of {}'.format(m, total)
-                text(fig, x0 + 0.65 + NDEMO * (tw + tg), y + tw / 2, count, ha='left', va='center',
+                        for q in range(sn):
+                            box(fig, xt + q * st, y + q * st, sw, sw).set_facecolor(P['card'])
+                count = '{} sequences'.format(total) if stage == 2 else '{} of {}'.format(m, total)
+                text(fig, x0 + 0.62 + NDEMO * pitch, y + 0.2, count, ha='left', va='center',
                      fontsize=10.5, fontweight='bold' if stage == 2 else 'normal',
                      color=P['text'] if stage == 2 else P['sub'])
-            text(fig, x0 + 0.15, 1.95, 'training set {}'.format(i + 1), ha='left', va='bottom', fontsize=10.5,
-                 color=P['sub'])
+            text(fig, x0 + 0.15, 1.9, 'training set {}, patch sequences'.format(i + 1), ha='left', va='bottom',
+                 fontsize=10.5, color=P['sub'])
         return to_image(fig)
 
     frames, durations = [], []
