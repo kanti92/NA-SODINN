@@ -7,7 +7,7 @@ themes of GitHub.
     --part regimes     Figure 1, the noise regimes (PCA-pmap and rejection rate per annulus).
     --part data        Figure 2, one training set per regime (a C+ and a C- sample of each).
     --part training    Figure 3, the network with one training sample through it, regime by regime,
-                       and the scores of the training samples epoch by epoch.
+                       from random weights to the best epoch.
     --part inference   Figure 4, every pixel scored by the model of its regime, annulus by annulus,
                        then one F1 threshold per annulus and the detection map.
 
@@ -491,10 +491,6 @@ def make_model(reg, weights=None):
     return model.eval()
 
 
-def scores(model, mlar, snr):
-    return model.predict([mlar, snr], batch_size=1024).ravel()
-
-
 def activations(model, mlar, snr):
     """The intermediate tensors of the network for one sample, as in its forward pass (dropout off)."""
     import torch
@@ -529,8 +525,8 @@ def strip(fig, x, y, patches, size, colour, step=0.08, n=5):
 def training_anim(cache_path, out):
     cache = load_cache(cache_path)
     regs = cache['per_regime']
-    W, H = 12.0, 6.8
-    y0, mid = 3.6, 4.1      # bottom and middle of the network row
+    W, H = 12.0, 4.6
+    y0, mid = 1.35, 1.85    # bottom and middle of the network row
 
     def label(fig, x, name, sub):
         text(fig, x, y0 - 0.08, name, ha='center', va='top', fontsize=10.5, fontweight='bold')
@@ -539,7 +535,7 @@ def training_anim(cache_path, out):
     def network(fig, A, patches, snr, lab, reveal, chans):
         on = P['accent_text']
         col = P['pos'] if lab == 1 else P['neg']
-        title(fig, 0.45, H - 1.0, '(a) The network, one training sample through it',
+        title(fig, 0.45, H - 1.0, 'The network, one training sample through it',
               'k plays the role of time, the S/N curve joins before the dense layer', ha='left')
         t, c1, p = A['h1'].shape[:3]
         t2, c2, p2 = A['h2'].shape[:3]
@@ -605,7 +601,7 @@ def training_anim(cache_path, out):
             arrow(fig, 10.55, mid, 10.7, mid, P['sub'])
         if reveal >= 9:
             Wf, Hf = fig.get_size_inches()
-            yb = 2.75
+            yb = y0 - 0.85
             fig.add_artist(plt.Line2D([11.18 / Wf, 11.18 / Wf], [(mid - 0.45) / Hf, yb / Hf], ls='--',
                                       color=P['neg'], lw=1.3))
             fig.add_artist(FancyArrowPatch((11.18 / Wf, yb / Hf), (1.05 / Wf, yb / Hf), transform=fig.transFigure,
@@ -627,10 +623,6 @@ def training_anim(cache_path, out):
         final = make_model(reg, reg['snapshots'][best - 1])
         chans = (np.argsort(activations(final, cp[jp], samp['snr_cp'][jp])['h1'][-1].std(axis=(1, 2)))[::-1][:4],
                  np.argsort(activations(final, cp[jp], samp['snr_cp'][jp])['h2'][-1].std(axis=(1, 2)))[::-1][:4])
-        rng = np.random.default_rng(SEED)
-        jit_p = rng.uniform(-0.28, 0.28, len(cp))
-        jit_n = rng.uniform(-0.28, 0.28, len(cm))
-        smp_n = int(samp['n_train'][0] + samp['n_valid'][0])
 
         def picture(e, lab, reveal=9, end=False):
             m = models[e]
@@ -644,23 +636,6 @@ def training_anim(cache_path, out):
                      'epoch {} of {}'.format(e, n_ep))
             header(fig, head)
             network(fig, A, patches, snr, lab, reveal, chans)
-            # (b) scores of the training samples at this epoch
-            a = fig.add_axes((1.0 / W, 0.6 / H, 5.6 / W, 1.15 / H))
-            style_plot(a)
-            a.scatter(scores(m, cp, samp['snr_cp']), 1 + jit_p, s=13, color=P['pos'], alpha=0.85, lw=0)
-            a.scatter(scores(m, cm, samp['snr_cm']), 0 + jit_n, s=13, color=P['neg'], alpha=0.85, lw=0)
-            a.axvline(0.5, color=P['border'], lw=1.0, ls='--')
-            a.set_xlim(-0.02, 1.02), a.set_ylim(-0.55, 1.55)
-            a.set_yticks([0, 1]), a.set_yticklabels(['C−', 'C+'], fontsize=10.5)
-            a.set_xlabel('score', fontsize=10, labelpad=1)
-            title(fig, 0.45, 2.15, '(b) Scores of training samples', 'C+ should go to 1 and C− to 0', ha='left')
-            # (c) the training set of the regime
-            title(fig, 7.3, 2.15, '(c) Training set of regime {}'.format(r + 1), None, ha='left')
-            for i, s in enumerate(('{} C+ and {} C− samples, annuli {}'.format(smp_n, smp_n, span(reg['regime'])),
-                                   '80 % for training, 20 % for validation',
-                                   'mini-batches of 64, Adam, binary cross-entropy',
-                                   'the weights of the best validation epoch are kept')):
-                text(fig, 7.3, 1.65 - i * 0.32, s, ha='left', va='center', fontsize=10, color=P['sub'])
             return to_image(fig)
 
         for rv in range(10):        # the first sample drawn through the network layer by layer

@@ -42,10 +42,10 @@ The summary below walks through the training data, the model, the inference and 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/training_dark.gif">
-  <img alt="For each noise regime, the network drawn layer by layer with the activations of one training sample, input patch sequence, two ConvLSTM blocks with max-pooling, flatten, concatenation with the S/N curve, dense layer and sigmoid score compared with the label through the binary cross-entropy loss and backpropagation, while the scores of C+ and C- training samples move towards 1 and 0 epoch by epoch" src="docs/figures/training.gif">
+  <img alt="For each noise regime, the network drawn layer by layer with the activations of one training sample, input patch sequence, two ConvLSTM blocks with max-pooling, flatten, concatenation with the S/N curve, dense layer and sigmoid score compared with the label through the binary cross-entropy loss and backpropagation, from random weights to the best epoch" src="docs/figures/training.gif">
 </picture>
 
-<p align="center"><sub><b>Figure 3</b> &nbsp;·&nbsp; <i>Training per noise regime, one sample through the network and the scores epoch by epoch</i></sub></p>
+<p align="center"><sub><b>Figure 3</b> &nbsp;·&nbsp; <i>Training per noise regime, one sample through the network from random weights to the best epoch</i></sub></p>
 
 **INFERENCE.** At inference, every pixel of the observation is scored by the model of its noise regime, which gives a confidence map (Fig. 4). The scores are not calibrated probabilities, so one threshold per annulus is chosen by injection–recovery experiments, as the threshold that maximises the F1-score. Applying these thresholds gives a binary detection map. Figs. 1 to 4 come from one run on a public sequence of the Exoplanet Imaging Data Challenge that holds no companion, cropped to a small field to keep the run short, in which three fake planets were injected at known positions, circled at the end of Fig. 4.
 
