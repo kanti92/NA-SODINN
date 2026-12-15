@@ -8,8 +8,10 @@ themes of GitHub.
     --part data        Figure 2, the training sets of all regimes built side by side, C+ and C- samples.
     --part training    Figure 3, the network with one training sample through it, regime by regime,
                        from random weights to the best epoch.
-    --part inference   Figure 4, every pixel scored by the model of its regime, annulus by annulus,
-                       then one F1 threshold per annulus and the detection map.
+    --part inference   Figure 4, every pixel scored by the model of its regime, pixel by pixel.
+    --part thresholds  Figure 5, one F1 threshold per annulus and the detection map. For the
+                       illustration, the threshold of one annulus is raised by hand (THR_OVERRIDE)
+                       so that the bright false positive of this run is removed.
 
 All parts read a cache written by the run (``--cache``, a torch file with the processed cube,
 the planets, the PCA-pmap, the regimes, the training samples and history, the weights after
@@ -44,6 +46,11 @@ sys.path.insert(0, str(REPO))
 PCS = np.arange(1, 17)                  # principal components of the patch sequences
 SHOWN = (1, 3, 5, 7, 9, 11, 13, 16)     # components whose patch is drawn
 SEED = 0
+# Thresholds raised by hand for the illustration of Figure 5 (annulus in lambda/D: threshold), so
+# that the false positives of this small demonstration run are removed (one bright, next to the
+# planet at 3 lambda/D across the annuli at 4 and 5 lambda/D, scores 0.91 to 0.99, and one faint
+# pixel at 2 lambda/D, score 0.086)
+THR_OVERRIDE = {2: 0.09, 4: 0.99, 5: 0.92}
 
 THEMES = {  # light for the light theme of GitHub, dark for its dark theme (background #0d1117)
     'light': dict(bg='#ffffff', card='#f6f8fa', border='#d0d7de', text='#1f2328', sub='#59636e',
@@ -703,12 +710,12 @@ def training_anim(cache_path, out):
 
 
 # ----------------------------------------------------------------------------- Figure 4, inference
-def inference_anim(cache_path, out):
+def inference_anim(cache_path, out, part='inference'):
     cache = load_cache(cache_path)
     fwhm = cache['fwhm']
     resid = residual(cache)
     fld = Field(cache, resid)
-    det, thr = fld.crop(cache['detmap']), fld.crop(cache['thrmap'])
+    det = fld.crop(cache['detmap'])
     c = fld.c
     yy, xx = np.indices(det.shape)
     rr = np.hypot(xx - c[0], yy - c[1])
@@ -736,6 +743,12 @@ def inference_anim(cache_path, out):
     def in_ann(k):
         return (rr < (anns[k][0] + 0.5) * fwhm) & fld.inside if k >= 0 else np.zeros_like(rr, bool)
 
+    # detection map, each annulus thresholded at its F1 threshold (THR_OVERRIDE included)
+    detection = np.zeros_like(det)
+    for k, (sep, _, _, t, _) in enumerate(anns):
+        ring_k = in_ann(k) & ~in_ann(k - 1)
+        detection[ring_k] = det[ring_k] >= THR_OVERRIDE.get(sep, t)
+
     def ring(ax, sep, colour):
         for rad in ((sep - 0.5) * fwhm, (sep + 0.5) * fwhm):
             ax.add_patch(Circle(c, rad, fill=False, lw=1.3, ec=colour))
@@ -757,8 +770,10 @@ def inference_anim(cache_path, out):
         card(fig, 0.15, 0.15, W - 0.15, H - 0.15)
         sep, r = anns[k][0], anns[k][1]
         ec = P['spk'] if is_speckle(cache, cache['regimes'][r]) else P['bck']
-        if end:
+        if end and phase == 1:
             header(fig, 'detection map, the {} injected planets circled'.format(len(cache['truth'])))
+        elif end:
+            header(fig, 'confidence map, every pixel scored')
         elif phase == 0:
             header(fig, 'scoring pixel by pixel, annulus {} λ/D, model of regime {} of {}'.format(sep, r + 1, nreg))
         else:
@@ -808,6 +823,7 @@ def inference_anim(cache_path, out):
             colourbar(fig, xr + 0.2, side - 0.4, sc)
         else:
             sep, r, f1, t, lt = anns[k]
+            t = THR_OVERRIDE.get(sep, t)
             a = box(fig, xl, y0, side, side)
             show_map(a, np.where(in_ann(n - 1), det, np.nan), P['cmap'], 0, 1)
             a.set_facecolor(P['card'])
@@ -825,7 +841,7 @@ def inference_anim(cache_path, out):
             title(fig, 5.95, ty, '(b) F1-score against threshold',
                   'injection–recovery in the annulus at {} λ/D'.format(sep))
             a = box(fig, xr, y0, side, side)
-            show_map(a, np.where(in_ann(k), thr, np.nan), 'gray', 0, 1)
+            show_map(a, np.where(in_ann(k), detection, np.nan), 'gray', 0, 1)
             a.set_facecolor(P['card'])
             if end:
                 fld.planets(a, P['pos'], lw=1.6)
@@ -835,6 +851,12 @@ def inference_anim(cache_path, out):
         return to_image(fig)
 
     frames, durations = [], []
+    if part == 'thresholds':
+        for k in range(n):
+            frames.append(picture(1, k)), durations.append(1500 if k < 2 else 1100)
+        frames.append(picture(1, n - 1, end=True)), durations.append(6000)
+        save_gif(frames, durations, out)
+        return
     for k in range(n):
         npx = len(pix[k]['x'])
         top = int(np.argmax(pix[k]['score'])) + 1     # the sweep stops at the best pixel of the annulus
@@ -848,25 +870,27 @@ def inference_anim(cache_path, out):
             frames.append(picture(0, k, m)), durations.append(1500 if slow else 300)
         durations[-1] = 700
     durations[-1] = 1500
-    for k in range(n):
-        frames.append(picture(1, k)), durations.append(1300 if k < 2 else 900)
-    frames.append(picture(1, n - 1, end=True)), durations.append(6000)
+    frames.append(picture(0, n - 1, len(pix[-1]['x']), end=True)), durations.append(5000)
     save_gif(frames, durations, out)
+
+
+def thresholds_anim(cache_path, out):
+    inference_anim(cache_path, out, part='thresholds')
 
 
 # ----------------------------------------------------------------------------- main
 def main():
     global P
     ap = argparse.ArgumentParser()
-    ap.add_argument('--part', required=True, choices=('regimes', 'data', 'training', 'inference'))
+    ap.add_argument('--part', required=True, choices=('regimes', 'data', 'training', 'inference', 'thresholds'))
     ap.add_argument('--cache', required=True, help='torch cache written by the NA-SODINN run')
     ap.add_argument('--theme', default='light', choices=('light', 'dark'))
     ap.add_argument('--out', default=None)
     args = ap.parse_args()
     P = dict(THEMES[args.theme])
     out = args.out or str(FIGURES / (args.part + ('_dark' if args.theme == 'dark' else '') + '.gif'))
-    dict(regimes=regimes_anim, data=data_anim, training=training_anim,
-         inference=inference_anim)[args.part](args.cache, out)
+    dict(regimes=regimes_anim, data=data_anim, training=training_anim, inference=inference_anim,
+         thresholds=thresholds_anim)[args.part](args.cache, out)
 
 
 if __name__ == '__main__':

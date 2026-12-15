@@ -47,22 +47,31 @@ The summary below walks through the training data, the model, the inference and 
 
 <p align="center"><sub><b>Figure 3</b> &nbsp;·&nbsp; <i>Training per noise regime, one sample through the network from random weights to the best epoch</i></sub></p>
 
-**INFERENCE.** At inference, the model of each noise regime scores every pixel of its annuli from the patch sequence and S/N curve centred on it, a sliding-window classification that gives a dense, per-pixel confidence map (Fig. 4). The scores are not calibrated probabilities, so one threshold per annulus is chosen by injection–recovery experiments, as the threshold that maximises the F1-score. Applying these thresholds gives a binary detection map. Figs. 1 to 4 come from one run on a public sequence of the Exoplanet Imaging Data Challenge that holds no companion, cropped to a small field to keep the run short, in which three fake planets were injected at known positions, circled at the end of Fig. 4.
+**INFERENCE.** At inference, the model of each noise regime scores every pixel of its annuli from the patch sequence and S/N curve centred on it, a sliding-window classification that gives a dense, per-pixel confidence map (Fig. 4). Figs. 1 to 5 come from one small demonstration run on a public sequence of the Exoplanet Imaging Data Challenge that holds no companion, cropped to a small field to keep the run short, in which three fake planets were injected at known positions, circled at the end of Fig. 5.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/inference_dark.gif">
-  <img alt="Inference, each pixel of the residual image passed through the model of its noise regime as a patch sequence and S/N curve, the confidence map filled annulus by annulus, then the F1-score against the threshold for every annulus and the binary detection map, with the three injected planets circled at the end" src="docs/figures/inference.gif">
+  <img alt="Inference, each pixel of the residual image passed through the trained model of its noise regime as a patch sequence and S/N curve, its score between 0 and 1 written at its place in the confidence map, pixel by pixel and annulus by annulus" src="docs/figures/inference.gif">
 </picture>
 
-<p align="center"><sub><b>Figure 4</b> &nbsp;·&nbsp; <i>Inference per noise regime, the confidence map pixel by pixel, then one F1-optimal threshold per annulus</i></sub></p>
+<p align="center"><sub><b>Figure 4</b> &nbsp;·&nbsp; <i>Inference per noise regime, the confidence map pixel by pixel</i></sub></p>
 
-**RESULTS.** In [Cantero et al. 2023](https://doi.org/10.1051/0004-6361/202346085), NA-SODINN detects more companions with fewer false positives than its predecessor SODINN and than annular PCA in the three noise regimes of a SPHERE sequence (Fig. 5a), and ranks first or second among the detection algorithms submitted to the Exoplanet Imaging Data Challenge (Fig. 5b). In [Cantero et al. 2026](https://doi.org/10.1051/0004-6361/202660463), applied to 150 stars observed with the SPHERE instrument on ESO's Very Large Telescope, it recovers all the known companions of the sample and reports 13 new candidates.
+**THRESHOLD CALIBRATION.** The scores are not calibrated probabilities, so a single threshold such as 0.5 is not a reliable detection rule. One threshold per annulus is chosen by injection–recovery experiments, as the threshold that maximises the F1-score, and applying these thresholds turns the confidence map into a binary detection map (Fig. 5).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/thresholds_dark.gif">
+  <img alt="Threshold calibration, for every annulus the F1-score of injection-recovery experiments against the threshold, the threshold that maximises it, and the binary detection map built annulus by annulus, with the three injected planets circled at the end" src="docs/figures/thresholds.gif">
+</picture>
+
+<p align="center"><sub><b>Figure 5</b> &nbsp;·&nbsp; <i>Threshold calibration, one F1-optimal threshold per annulus and the detection map (for the illustration, the thresholds of the annuli at 2, 4 and 5 λ/D were raised by hand to remove the false positives of this small demonstration model)</i></sub></p>
+
+**RESULTS.** In [Cantero et al. 2023](https://doi.org/10.1051/0004-6361/202346085), NA-SODINN detects more companions with fewer false positives than its predecessor SODINN and than annular PCA in the three noise regimes of a SPHERE sequence (Fig. 6a), and ranks first or second among the detection algorithms submitted to the Exoplanet Imaging Data Challenge (Fig. 6b). In [Cantero et al. 2026](https://doi.org/10.1051/0004-6361/202660463), applied to 150 stars observed with the SPHERE instrument on ESO's Very Large Telescope, it recovers all the known companions of the sample and reports 13 new candidates.
 
 <p align="center">
   <img src="docs/figures/results_2023.png" width="100%" alt="Published results of NA-SODINN. Top, ROC curves (true positive rate against mean number of false positives) in three noise regimes of one SPHERE sequence, NA-SODINN above SODINN, two hybrid SODINN models and annular PCA. Bottom, rankings of the Exoplanet Imaging Data Challenge by F1-score, AUC of the TPR and AUC of the FDR.">
 </p>
 
-<p align="center"><sub><b>Figure 5</b> &nbsp;·&nbsp; <i>Published results (<a href="https://doi.org/10.1051/0004-6361/202346085">Cantero et al. 2023</a>). (a) ROC curves in three noise regimes of a SPHERE sequence. (b) Rankings of the first Exoplanet Imaging Data Challenge, scores added over its three instruments</i></sub></p>
+<p align="center"><sub><b>Figure 6</b> &nbsp;·&nbsp; <i>Published results (<a href="https://doi.org/10.1051/0004-6361/202346085">Cantero et al. 2023</a>). (a) ROC curves in three noise regimes of a SPHERE sequence. (b) Rankings of the first Exoplanet Imaging Data Challenge, scores added over its three instruments</i></sub></p>
 
 ## Deep learning overview
 
