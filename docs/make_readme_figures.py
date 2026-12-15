@@ -378,11 +378,12 @@ def demo_samples(cache, path, nproc=4):
     d = dict(psize=psize, half=half)
     for i, reg in enumerate(cache['regimes']):
         taken = []
-        out = {k: [] for k in ('cp', 'scp', 'cm', 'scm', 'pos', 'neg', 'ap', 'an', 'win')}
+        out = {k: [] for k in ('cp', 'scp', 'cm', 'scm', 'pos', 'neg', 'ap', 'an', 'win', 'snr')}
         for j in range(NDEMO):
             ann, th, xp, yp = free_position(reg, taken)
             taken.append((xp, yp))
-            flux = flux_snr3(ann) * rng.uniform(1, 2)      # S/N between about 3 and 6
+            u = rng.uniform(1, 2)
+            flux = flux_snr3(ann) * u      # random flux in the range giving S/N 3 to 6 at k = 1
             inj = vip.fm.cube_inject_companions(cube, psfn, angles, flevel=flux, plsc=pxscale,
                                                 rad_dists=[ann * fwhm], theta=th, verbose=False)
             res = annulus_residuals(inj, angles, fwhm, ann * fwhm, nproc)
@@ -393,7 +394,7 @@ def demo_samples(cache, path, nproc=4):
             taken.append((xn, yn))
             cm, scm = sample(noise(ann_n), xn, yn, psize, fwhm)
             for k, v in dict(cp=cp, scp=scp, cm=cm, scm=scm, pos=(xp, yp), neg=(xn, yn), ap=ann,
-                             an=ann_n).items():
+                             an=ann_n, snr=3 * u).items():
                 out[k].append(v)
             print('regime', i + 1, 'sample', j + 1, 'C+ at', ann, 'C- at', ann_n)
         d.update({k + str(i): np.array(v) for k, v in out.items()})
@@ -403,7 +404,7 @@ def demo_samples(cache, path, nproc=4):
 
 def data_anim(cache_path, out):
     cache = load_cache(cache_path)
-    d = demo_samples(cache, str(Path(cache_path).with_suffix('')) + '_demo2.npz')
+    d = demo_samples(cache, str(Path(cache_path).with_suffix('')) + '_demo3.npz')
     fwhm, psize, half, regs = cache['fwhm'], int(d['psize']), int(d['half']), cache['regimes']
     nreg = len(regs)
     img = residual(cache)
@@ -488,13 +489,14 @@ def data_anim(cache_path, out):
             j = n - 1
             if stage < 2:
                 sequence(fig, xs, 4.65, 'C+ sample, label 1',
-                         'fake planet at {} λ/D'.format(int(d['ap{}'.format(i)][j])),
+                         'fake planet at {} λ/D, flux for S/N ≈ {:.1f}'.format(
+                             int(d['ap{}'.format(i)][j]), d['snr{}'.format(i)][j]),
                          d['cp{}'.format(i)][j], d['scp{}'.format(i)][j], P['pos'], True)
                 sequence(fig, xs, 2.98, 'C− sample, label 0',
                          'noise-only pixel at {} λ/D'.format(int(d['an{}'.format(i)][j])),
                          d['cm{}'.format(i)][j], d['scm{}'.format(i)][j], P['neg'], stage >= 1)
             else:
-                for t, s in enumerate(('repeated at random pixels', 'of the annuli of the regime,',
+                for t, s in enumerate(('repeated at random pixels', 'of the annuli of the regime,', 'with random fluxes,',
                                        'then augmented by averages,', 'rotations and shifts')):
                     text(fig, xs, 4.6 - t * 0.33, s, ha='left', va='center', fontsize=10.5, color=P['sub'])
             # the samples collected so far, each one a patch sequence drawn as a small stack
