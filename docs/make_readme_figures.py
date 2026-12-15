@@ -5,7 +5,7 @@ a small field, with three fake planets injected at known positions, for the ligh
 themes of GitHub.
 
     --part regimes     Figure 1, the noise regimes (PCA-pmap and rejection rate per annulus).
-    --part data        Figure 2, one training set per regime (a C+ and a C- sample of each).
+    --part data        Figure 2, the training sets of all regimes built side by side, C+ and C- samples.
     --part training    Figure 3, the network with one training sample through it, regime by regime,
                        from random weights to the best epoch.
     --part inference   Figure 4, every pixel scored by the model of its regime, annulus by annulus,
@@ -324,158 +324,209 @@ def regimes_anim(cache_path, out):
 
 
 # ----------------------------------------------------------------------------- Figure 2, data
+NDEMO = 8   # samples of each class drawn per regime
+
+
 def demo_samples(cache, path, nproc=4):
-    """For every regime, a fake planet injected in one of its annuli (away from the planets of
-    the cube), giving a C+ sample, and a noise-only pixel of the same annulus, a C- sample."""
+    """For every regime, NDEMO C+ samples (a fake planet injected at a random pixel of one of its
+    annuli, away from the planets of the cube) and NDEMO C- samples (noise-only pixels of its
+    annuli), built as in the generator. Also the planet signal of each injection in the residual
+    image (k = 5), to draw it there."""
     if Path(path).exists():
         return dict(np.load(path))
     cube, angles, psfn, pxscale, fwhm = (cache[k] for k in ('cube', 'angles', 'psfn', 'pxscale', 'fwhm'))
     cy, cx = vip.var.frame_center(cube[0])
     psize = int(round(2 * fwhm))
-    tseps = [np.hypot(x - cx, y - cy) / fwhm for x, y in cache['truth']]
-    grid = np.arange(0, 360, 5)
-    img = residual(cache)
-    yy, xx = np.indices(img.shape)
-    rr = np.hypot(xx - cx, yy - cy)
-    d = dict(psize=psize)
-    for i, r in enumerate(cache['regimes']):
-        mid = (r[0] + r[-1]) / 2
-        cands = sorted(r, key=lambda a: abs(a - mid))
-        ann = next((a for a in cands if min(abs(a - t) for t in tseps) >= 0.55), cands[0])
-        sep = ann * fwhm
+    half = int(np.ceil(1.5 * fwhm))
+    k5 = list(PCS).index(5)
+    rng = np.random.default_rng(SEED)
+    res0, f0 = {}, {}
 
-        def point(th):
-            return cx + sep * np.cos(np.radians(th)), cy + sep * np.sin(np.radians(th))
+    def noise(ann):
+        if ann not in res0:
+            res0[ann] = annulus_residuals(cube, angles, fwhm, ann * fwhm, nproc)
+        return res0[ann]
 
-        def dist(th, pts):
-            return min(np.hypot(*np.subtract(point(th), p)) for p in pts)
+    def flux_snr3(ann):
+        """Faintest flux giving S/N >= 3 at k = 1 in the annulus, the lower end of the S/N range."""
+        if ann not in f0:
+            sep = ann * fwhm
+            r = noise(ann)[0]
+            for f in np.std(r[r != 0]) * np.geomspace(1, 1000, 31):
+                inj = vip.fm.cube_inject_companions(cube, psfn, angles, flevel=f, plsc=pxscale,
+                                                    rad_dists=[sep], theta=0, verbose=False)
+                test = vip.psfsub.pca_annulus(inj, angles, 1, annulus_width=3 * fwhm, r_guess=sep)
+                if vip.metrics.snr(test, (cx + sep, cy), fwhm, exclude_negative_lobes=False) >= 3:
+                    break
+            f0[ann] = f
+        return f0[ann]
 
-        thp = max(grid, key=lambda th: dist(th, cache['truth']))
-        thn = max(grid, key=lambda th: min(dist(th, cache['truth']), dist(th, [point(thp)])))
-        xp, yp = (int(round(v)) for v in point(thp))
-        xn, yn = (int(round(v)) for v in point(thn))
-        res0 = annulus_residuals(cube, angles, fwhm, sep, nproc)
-        std = np.std(res0[0][res0[0] != 0])
-        for flux in std * np.geomspace(1, 1000, 31):   # faintest flux with S/N >= 3 at k = 1
+    def free_position(reg, taken):
+        """A random annulus of the regime and a random pixel of it, away from the planets of the
+        cube and, for the drawing, from the samples already taken."""
+        planets = [tuple(t) for t in cache['truth']]
+        for ann in rng.permutation(reg):
+            sep = ann * fwhm
+            for _ in range(300):
+                th = rng.uniform(0, 360)
+                x, y = cx + sep * np.cos(np.radians(th)), cy + sep * np.sin(np.radians(th))
+                if (all(np.hypot(x - a, y - b) >= 2.2 * fwhm for a, b in planets)
+                        and all(np.hypot(x - a, y - b) >= 1.5 * fwhm for a, b in taken)):
+                    return int(ann), th, int(round(x)), int(round(y))
+        raise RuntimeError('no free position in regime {}'.format(reg))
+
+    d = dict(psize=psize, half=half)
+    for i, reg in enumerate(cache['regimes']):
+        taken = []
+        out = {k: [] for k in ('cp', 'scp', 'cm', 'scm', 'pos', 'neg', 'ap', 'an', 'win')}
+        for j in range(NDEMO):
+            ann, th, xp, yp = free_position(reg, taken)
+            taken.append((xp, yp))
+            flux = flux_snr3(ann) * rng.uniform(1, 2)      # S/N between about 3 and 6
             inj = vip.fm.cube_inject_companions(cube, psfn, angles, flevel=flux, plsc=pxscale,
-                                                rad_dists=[sep], theta=thp, verbose=False)
-            test = vip.psfsub.pca_annulus(inj, angles, 1, annulus_width=3 * fwhm, r_guess=sep)
-            if vip.metrics.snr(test, (xp, yp), fwhm, exclude_negative_lobes=False) >= 3:
-                break
-        res = annulus_residuals(inj, angles, fwhm, sep, nproc)
-        cp, scp = sample(res, xp, yp, psize, fwhm)
-        cm, scm = sample(res0, xn, yn, psize, fwhm)
-        # residual image with the demo planet in its annulus (k = 5)
-        im = img.copy()
-        on = np.abs(rr - sep) <= 0.5 * fwhm
-        im[on] = res[list(PCS).index(5)][on]
-        d.update({k + str(i): v for k, v in dict(img=im, cp=cp, scp=scp, cm=cm, scm=scm, ann=ann,
-                                                  pos=np.array([xp, yp]), neg=np.array([xn, yn])).items()})
-        print('regime', r, 'demo annulus', ann, 'flux {:.1f}'.format(flux))
+                                                rad_dists=[ann * fwhm], theta=th, verbose=False)
+            res = annulus_residuals(inj, angles, fwhm, ann * fwhm, nproc)
+            cp, scp = sample(res, xp, yp, psize, fwhm)
+            delta = np.pad(res[k5] - noise(ann)[k5], half)
+            out['win'].append(delta[yp:yp + 2 * half + 1, xp:xp + 2 * half + 1])
+            ann_n, _, xn, yn = free_position(reg, taken)
+            taken.append((xn, yn))
+            cm, scm = sample(noise(ann_n), xn, yn, psize, fwhm)
+            for k, v in dict(cp=cp, scp=scp, cm=cm, scm=scm, pos=(xp, yp), neg=(xn, yn), ap=ann,
+                             an=ann_n).items():
+                out[k].append(v)
+            print('regime', i + 1, 'sample', j + 1, 'C+ at', ann, 'C- at', ann_n)
+        d.update({k + str(i): np.array(v) for k, v in out.items()})
     np.savez(path, **d)
     return d
 
 
 def data_anim(cache_path, out):
     cache = load_cache(cache_path)
-    d = demo_samples(cache, str(Path(cache_path).with_suffix('')) + '_demo.npz')
-    fwhm, psize, regs = cache['fwhm'], int(d['psize']), cache['regimes']
+    d = demo_samples(cache, str(Path(cache_path).with_suffix('')) + '_demo2.npz')
+    fwhm, psize, half, regs = cache['fwhm'], int(d['psize']), int(d['half']), cache['regimes']
     nreg = len(regs)
     img = residual(cache)
     fld = Field(cache, img)
-    W, H = 12.0, 5.6
-    side, ix, iy = 3.7, 0.5, 0.45
+    W, H = 12.0, 6.7
+    cw = (W - 0.3) / nreg                  # width of the column of a regime
+    side, iy = 2.6, 2.45                   # residual image
+    pw, gap = 0.29, 0.035                  # patches of the current sample
+    tw, tg = 0.27, 0.05                    # thumbnails of the collected samples
+    yy, xx = np.indices(img.shape)
 
-    def image_panel(fig, im, sub):
-        ax = box(fig, ix, iy, side, side)
-        fld.draw(ax, im)
-        title(fig, ix + side / 2, iy + side + 0.38, '(a) Residual image', sub)
-        return ax
+    def image_with(i, n):
+        """Residual image with the first n fake planets of regime i."""
+        im = img.copy()
+        for j in range(n):
+            x, y = d['pos{}'.format(i)][j]
+            disc = np.hypot(xx - x, yy - y) <= half
+            win = np.zeros((im.shape[0] + 2 * half, im.shape[1] + 2 * half))
+            win[y:y + 2 * half + 1, x:x + 2 * half + 1] = d['win{}'.format(i)][j]
+            win = win[half:-half, half:-half]
+            im[disc] += win[disc]
+        return im
 
-    def training_set(i, s):
+    def sequence(fig, x0, y, name, sub, patches, snr, cc, on):
+        text(fig, x0, y + pw + 0.42, name, ha='left', va='bottom', fontsize=10.5, fontweight='bold',
+             color=P['text'] if on else P['inactive'])
+        if on:
+            text(fig, x0, y + pw + 0.38, sub, ha='left', va='top', fontsize=9, color=P['sub'])
+        for j, k in enumerate(SHOWN):
+            a = box(fig, x0 + j * (pw + gap), y, pw, pw)
+            if on:
+                a.imshow(patches[list(PCS).index(k)], origin='lower', cmap=P['cmap'], interpolation='nearest')
+                for sp in a.spines.values():
+                    sp.set_color(cc), sp.set_linewidth(1.3)
+            else:
+                a.set_facecolor(P['card'])
+        a = fig.add_axes((x0 / W, (y - 0.68) / H, 8 * (pw + gap) / W, 0.5 / H))
+        style_plot(a)
+        a.set_xlim(0.3, 16.7), a.set_xticks([1, 8, 16]), a.tick_params(labelsize=8, pad=1)
+        a.set_yticks([])
+        a.set_ylabel('S/N', fontsize=8.5, labelpad=2)
+        if on:
+            a.plot(PCS, snr, color=cc, lw=1.5)
+            a.set_ylim(min(snr.min(), 0) - 0.1 * np.ptp(snr), max(snr.max(), 0) + 0.1 * np.ptp(snr))
+            a.axhline(0, color=P['border'], lw=0.7)
+
+    def picture(n, stage):
+        """n samples of each class collected; stage 0 the C+ of sample n just made, stage 1 its C-,
+        stage 2 the full training sets."""
         fig = new_fig(W, H)
         card(fig, 0.15, 0.15, W - 0.15, H - 0.15)
-        header(fig, 'training set {} of {}'.format(i + 1, nreg))
-        r = regs[i]
-        col = P['spk'] if is_speckle(cache, r) else P['bck']
-        ax = image_panel(fig, d['img{}'.format(i)], 'PCA with k = 5 components, regime {}'.format(i + 1))
-        shade(ax, fld.c, r[0], r[-1], fwhm, col, alpha=0.18)
-        bounds(ax, fld.c, r[0], r[-1], fwhm)
-        for (x, y), cc in ((d['pos{}'.format(i)], P['pos']), (d['neg{}'.format(i)], P['neg'])):
-            ax.add_patch(Rectangle((x - fld.lo - psize / 2, y - fld.lo - psize / 2), psize, psize,
-                                   fill=False, lw=2.0, ec=cc))
-        x0, pw, gap = 4.9, 0.5, 0.06
-        smp = cache['per_regime'][i]['samples']
-        ncp = int(smp['n_train'][0] + smp['n_valid'][0])
-        title(fig, x0, iy + side + 0.38, '(b) Training set of regime {}'.format(i + 1),
-              '{}-dominated, annuli {}, {} C+ and {} C− samples'.format(
-                  'speckle' if is_speckle(cache, r) else 'background', span(r), ncp, ncp), ha='left')
-        fig.add_artist(Rectangle(((x0 - 0.28) / W, (iy + side + 0.47) / H), 0.16 / W, 0.16 / H, fc=col,
-                                 ec='none', transform=fig.transFigure))
-        nshow = 2 * s
-        kmax = SHOWN[nshow - 1]
-        ann = int(d['ann{}'.format(i)])
-        for row, (name, sub, patches, snr, cc) in enumerate((
-                ('C+ sample, label 1', 'fake planet injected at {} λ/D'.format(ann), d['cp{}'.format(i)],
-                 d['scp{}'.format(i)], P['pos']),
-                ('C− sample, label 0', 'noise-only pixel of the same annulus', d['cm{}'.format(i)],
-                 d['scm{}'.format(i)], P['neg']))):
-            y = 2.45 - row * 1.95
-            title(fig, x0, y + pw + 0.5, name, sub, ha='left')
-            for j, k in enumerate(SHOWN):
-                a = box(fig, x0 + j * (pw + gap), y, pw, pw)
-                if j < nshow:
-                    a.imshow(patches[list(PCS).index(k)], origin='lower', cmap=P['cmap'], interpolation='nearest')
-                    for sp in a.spines.values():
-                        sp.set_color(cc), sp.set_linewidth(1.4)
-                else:
-                    a.set_facecolor(P['card'])
-                text(fig, x0 + j * (pw + gap) + pw / 2, y - 0.07, str(k), ha='center', va='top',
-                     fontsize=9.5, color=P['sub'])
-            text(fig, x0 - 0.12, y - 0.07, 'k', ha='right', va='top', fontsize=9.5, color=P['sub'],
-                 style='italic')
-            a = fig.add_axes(((x0 + 8 * (pw + gap) + 0.55) / W, (y - 0.02) / H, 1.85 / W, (pw + 0.45) / H))
-            style_plot(a)
-            m = PCS <= kmax
-            a.plot(PCS[m], snr[m], color=cc, lw=1.8, marker='o', ms=3)
-            a.axhline(0, color=P['border'], lw=0.8)
-            a.set_xlim(0.3, 16.7)
-            a.set_ylim(min(snr.min(), 0) - 0.08 * np.ptp(snr), max(snr.max(), 0) + 0.08 * np.ptp(snr))
-            a.set_xticks([1, 8, 16]), a.set_xlabel('k', fontsize=9.5, labelpad=0, style='italic')
-            a.set_ylabel('S/N', fontsize=9.5, labelpad=2)
-        return to_image(fig)
-
-    def models():
-        fig = new_fig(W, H)
-        card(fig, 0.15, 0.15, W - 0.15, H - 0.15)
-        header(fig, 'one training set and one model per regime')
-        ax = image_panel(fig, img, 'PCA with k = 5 components')
+        header(fig, 'training sets, C+ sample {}, a fake planet is injected'.format(n) if stage == 0 else
+               'training sets, C− sample {}, a noise-only pixel'.format(n) if stage == 1 else
+               'one training set per regime, then one model per regime')
         for i, r in enumerate(regs):
-            shade(ax, fld.c, r[0], r[-1], fwhm, P['spk'] if is_speckle(cache, r) else P['bck'])
-            bounds(ax, fld.c, r[0], r[-1], fwhm, ls='-', lw=1.1)
-            regime_number(ax, fld.c, r, i, fwhm)
-        title(fig, 7.9, iy + side + 0.38, '(b) One network per regime',
-              'trained only on the samples of its annuli, and applied only there')
-        top, step = iy + side - 0.6, min(1.0, 3.3 / max(nreg, 1))
-        for i, r in enumerate(regs):
-            y = top - i * step
-            ec = P['spk'] if is_speckle(cache, r) else P['bck']
-            for x0, x1, s in ((5.0, 8.1, 'training set {}, annuli {}'.format(i + 1, span(r))),
-                              (9.0, 11.4, 'model {}'.format(i + 1))):
-                rbox(fig, x0, y - 0.27, x1, y + 0.27, ec)
-                text(fig, (x0 + x1) / 2, y, s, ha='center', va='center', fontsize=11)
-            arrow(fig, 8.2, y, 8.9, y)
-        a = fig.add_axes((5.0 / W, 0.3 / H, 6.4 / W, 0.4 / H))
-        a.axis('off')
-        regime_legend(a, 'center', ncol=2)
+            x0 = 0.3 + i * cw
+            col = P['spk'] if is_speckle(cache, r) else P['bck']
+            smp = cache['per_regime'][i]['samples']
+            ntot = int(smp['n_train'][0] + smp['n_valid'][0])
+            if i:
+                fig.add_artist(plt.Line2D([x0 / W, x0 / W], [0.4 / H, (H - 0.85) / H], color=P['border'], lw=1.0))
+            fig.add_artist(Rectangle(((x0 + 0.15) / W, (H - 1.12) / H), 0.16 / W, 0.16 / H, fc=col, ec='none',
+                                     transform=fig.transFigure))
+            title(fig, x0 + 0.42, H - 1.15, 'Regime {}, annuli {}'.format(i + 1, span(r)),
+                  '{}-dominated'.format('speckle' if is_speckle(cache, r) else 'background'), ha='left')
+            # residual image with the samples taken so far
+            npl = n if stage < 2 else NDEMO
+            nneg = (n if stage >= 1 else n - 1) if stage < 2 else NDEMO
+            ax = box(fig, x0 + 0.15, iy, side, side)
+            fld.draw(ax, image_with(i, npl))
+            shade(ax, fld.c, r[0], r[-1], fwhm, col, alpha=0.15)
+            bounds(ax, fld.c, r[0], r[-1], fwhm)
+            for k, (pts, m, cc) in enumerate(((d['pos{}'.format(i)], npl, P['pos']),
+                                              (d['neg{}'.format(i)], nneg, P['neg']))):
+                for j in range(m):
+                    new = stage == k and j == n - 1
+                    x, y = pts[j]
+                    ax.add_patch(Rectangle((x - fld.lo - psize / 2, y - fld.lo - psize / 2), psize, psize,
+                                           fill=False, lw=2.2 if new else 1.0, ec=cc, alpha=1 if new else 0.6))
+            # the sample being made
+            xs = x0 + side + 0.45
+            j = n - 1
+            if stage < 2:
+                sequence(fig, xs, 4.65, 'C+ sample, label 1',
+                         'fake planet at {} λ/D'.format(int(d['ap{}'.format(i)][j])),
+                         d['cp{}'.format(i)][j], d['scp{}'.format(i)][j], P['pos'], True)
+                sequence(fig, xs, 2.98, 'C− sample, label 0',
+                         'noise-only pixel at {} λ/D'.format(int(d['an{}'.format(i)][j])),
+                         d['cm{}'.format(i)][j], d['scm{}'.format(i)][j], P['neg'], stage >= 1)
+            else:
+                for t, s in enumerate(('repeated at random pixels', 'of the annuli of the regime,',
+                                       'then augmented by averages,', 'rotations and shifts')):
+                    text(fig, xs, 4.6 - t * 0.33, s, ha='left', va='center', fontsize=10.5, color=P['sub'])
+            # the samples collected so far
+            for row, (key, m, cc, lab, total) in enumerate((('cp', npl, P['pos'], 'C+', ntot),
+                                                            ('cm', nneg, P['neg'], 'C−', ntot))):
+                y = 1.45 - row * 0.5
+                text(fig, x0 + 0.15, y + tw / 2, lab, ha='left', va='center', fontsize=10.5, fontweight='bold',
+                     color=cc)
+                for t in range(NDEMO):
+                    a = box(fig, x0 + 0.55 + t * (tw + tg), y, tw, tw)
+                    if t < m:
+                        a.imshow(d['{}{}'.format(key, i)][t][list(PCS).index(5)], origin='lower', cmap=P['cmap'],
+                                 interpolation='nearest')
+                        for sp in a.spines.values():
+                            sp.set_color(cc), sp.set_linewidth(1.0)
+                    else:
+                        a.set_facecolor(P['card'])
+                count = '{} samples'.format(total) if stage == 2 else '{} of {}'.format(m, total)
+                text(fig, x0 + 0.65 + NDEMO * (tw + tg), y + tw / 2, count, ha='left', va='center',
+                     fontsize=10.5, fontweight='bold' if stage == 2 else 'normal',
+                     color=P['text'] if stage == 2 else P['sub'])
+            text(fig, x0 + 0.15, 1.95, 'training set {}'.format(i + 1), ha='left', va='bottom', fontsize=10.5,
+                 color=P['sub'])
         return to_image(fig)
 
     frames, durations = [], []
-    for i in range(nreg):
-        for s in range(1, len(SHOWN) // 2 + 1):
-            frames.append(training_set(i, s)), durations.append(800 if s == 1 else 350)
-        durations[-1] = 3500
-    frames.append(models()), durations.append(5000)
+    for n in range(1, NDEMO + 1):
+        slow = n <= 2
+        frames.append(picture(n, 0)), durations.append(1800 if slow else 700)
+        frames.append(picture(n, 1)), durations.append(1800 if slow else 700)
+    durations[-1] = 1500
+    frames.append(picture(NDEMO, 2)), durations.append(5000)
     save_gif(frames, durations, out)
 
 

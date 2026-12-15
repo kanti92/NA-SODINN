@@ -33,10 +33,10 @@ The summary below walks through the training data, the model, the inference and 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/data_dark.gif">
-  <img alt="For every noise regime, a fake planet is injected in one of its annuli, giving a C+ sample, a sequence of patches along the number of components with its S/N curve, next to a C- sample from a noise-only pixel of the same annulus, then one training set and one model per regime" src="docs/figures/data.gif">
+  <img alt="The two noise regimes side by side, building their training sets at the same time, a fake planet injected at a random pixel of the regime gives a C+ sample, a sequence of patches along the number of components with its S/N curve, and a noise-only pixel gives a C- sample, the samples pile up in the training set of each regime until thousands of each class" src="docs/figures/data.gif">
 </picture>
 
-<p align="center"><sub><b>Figure 2</b> &nbsp;·&nbsp; <i>One training set per noise regime, a C+ and a C− sample of each</i></sub></p>
+<p align="center"><sub><b>Figure 2</b> &nbsp;·&nbsp; <i>The training sets of the two noise regimes built side by side, C+ and C− samples one by one</i></sub></p>
 
 **A CONVLSTM CLASSIFIER.** The classifier has two convolutional LSTM blocks, with 40 filters of 3 × 3 and 80 filters of 2 × 2, each followed by a 3D max-pooling over k and space, that read the patch sequence as a short video with k playing the role of time. Their features are flattened and joined to the S/N curve, the second input of the network, by a concatenation layer, then passed to a dense layer of 128 units and a sigmoid output, about 380 000 parameters for 16 patches of 8 × 8 px, trained with a binary cross-entropy loss and early stopping on the validation accuracy. One such network is trained for every noise regime (Fig. 3).
 
