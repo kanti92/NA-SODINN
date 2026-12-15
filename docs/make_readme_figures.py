@@ -414,10 +414,11 @@ def data_anim(cache_path, out):
     pw, gap = 0.29, 0.035                  # patches of the current sample
     yy, xx = np.indices(img.shape)
 
-    def image_with(i, n):
-        """Residual image with the first n fake planets of regime i."""
+    def image_with(i, j):
+        """Residual image with the fake planet of sample j of regime i only, since every injection
+        is made in the clean cube (None, the clean image)."""
         im = img.copy()
-        for j in range(n):
+        if j is not None:
             x, y = d['pos{}'.format(i)][j]
             disc = np.hypot(xx - x, yy - y) <= half
             win = np.zeros((im.shape[0] + 2 * half, im.shape[1] + 2 * half))
@@ -472,7 +473,7 @@ def data_anim(cache_path, out):
             npl = n if stage < 2 else NDEMO
             nneg = (n if stage >= 1 else n - 1) if stage < 2 else NDEMO
             ax = box(fig, x0 + 0.15, iy, side, side)
-            fld.draw(ax, image_with(i, npl))
+            fld.draw(ax, image_with(i, n - 1 if stage < 2 else None))
             shade(ax, fld.c, r[0], r[-1], fwhm, col, alpha=0.15)
             bounds(ax, fld.c, r[0], r[-1], fwhm)
             for k, (pts, m, cc) in enumerate(((d['pos{}'.format(i)], npl, P['pos']),
