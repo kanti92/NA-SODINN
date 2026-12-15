@@ -47,7 +47,7 @@ The summary below walks through the training data, the model, the inference and 
 
 <p align="center"><sub><b>Figure 3</b> &nbsp;·&nbsp; <i>Training per noise regime, one sample through the network from random weights to the best epoch</i></sub></p>
 
-**INFERENCE.** At inference, every pixel of the observation is scored by the model of its noise regime, which gives a confidence map (Fig. 4). The scores are not calibrated probabilities, so one threshold per annulus is chosen by injection–recovery experiments, as the threshold that maximises the F1-score. Applying these thresholds gives a binary detection map. Figs. 1 to 4 come from one run on a public sequence of the Exoplanet Imaging Data Challenge that holds no companion, cropped to a small field to keep the run short, in which three fake planets were injected at known positions, circled at the end of Fig. 4.
+**INFERENCE.** At inference, the model of each noise regime scores every pixel of its annuli from the patch sequence and S/N curve centred on it, a sliding-window classification that gives a dense, per-pixel confidence map (Fig. 4). The scores are not calibrated probabilities, so one threshold per annulus is chosen by injection–recovery experiments, as the threshold that maximises the F1-score. Applying these thresholds gives a binary detection map. Figs. 1 to 4 come from one run on a public sequence of the Exoplanet Imaging Data Challenge that holds no companion, cropped to a small field to keep the run short, in which three fake planets were injected at known positions, circled at the end of Fig. 4.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/inference_dark.gif">
