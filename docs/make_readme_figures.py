@@ -719,9 +719,19 @@ def inference_anim(cache_path, out):
     anns.sort(key=lambda a: a[0])
     n, nreg = len(anns), len(cache['per_regime'])
     psize = cache['per_regime'][0]['patch']
-    W, H = 12.0, 5.0
-    side, y0 = 2.75, 0.5
-    xl, xr = 0.45, 8.8
+    W, H = 12.0, 5.3
+    side, y0 = 2.75, 0.85
+    xl, xr = 0.45, 8.75
+
+    # pixels of every annulus, in the order of a sweep in angle, with their inputs and scores
+    pix = []
+    for sep in (a[0] for a in anns):
+        s = cache['inference'][sep * fwhm]
+        x, y = np.asarray(s['x']).astype(int), np.asarray(s['y']).astype(int)
+        order = np.argsort(np.arctan2(y - fld.lo - c[1], x - fld.lo - c[0]))
+        mlar = s['mlar'][..., 0] if s['mlar'].ndim == 5 else s['mlar']
+        pix.append(dict(x=x[order], y=y[order], mlar=mlar[order], snr=np.asarray(s['snr'])[order],
+                        score=cache['detmap'][y[order], x[order]]))
 
     def in_ann(k):
         return (rr < (anns[k][0] + 0.5) * fwhm) & fld.inside if k >= 0 else np.zeros_like(rr, bool)
@@ -730,61 +740,72 @@ def inference_anim(cache_path, out):
         for rad in ((sep - 0.5) * fwhm, (sep + 0.5) * fwhm):
             ax.add_patch(Circle(c, rad, fill=False, lw=1.3, ec=colour))
 
-    def pixel(k):
-        """The pixel of the annulus with the highest score, its inputs and its score."""
-        s = cache['inference'][anns[k][0] * fwhm]
-        sc = cache['detmap'][s['y'], s['x']]
-        j = int(np.argmax(sc))
-        mlar = s['mlar'][j][..., 0] if s['mlar'].ndim == 5 else s['mlar'][j]
-        return int(s['x'][j]), int(s['y'][j]), mlar, s['snr'][j], float(sc[j])
+    def colourbar(fig, x0, w, value=None):
+        a = fig.add_axes((x0 / W, 0.5 / H, w / W, 0.1 / H))
+        a.imshow(np.linspace(0, 1, 256)[None], cmap=P['cmap'], aspect='auto', extent=(0, 1, 0, 1))
+        a.set_yticks([]), a.set_xticks([0, 0.5, 1])
+        a.tick_params(labelsize=8.5, colors=P['sub'], length=2, pad=1)
+        for sp in a.spines.values():
+            sp.set_color(P['border'])
+        if value is not None:
+            a.plot([value], [1.6], marker='v', ms=7, color=P['text'], clip_on=False)
+        a.set_xlim(0, 1), a.set_ylim(0, 1)
 
-    def picture(phase, k, end=False):
+    def picture(phase, k, m=0, end=False):
+        """phase 0, the first m pixels of annulus k scored; phase 1, the threshold of annulus k."""
         fig = new_fig(W, H)
         card(fig, 0.15, 0.15, W - 0.15, H - 0.15)
         sep, r = anns[k][0], anns[k][1]
+        ec = P['spk'] if is_speckle(cache, cache['regimes'][r]) else P['bck']
         if end:
             header(fig, 'detection map, the {} injected planets circled'.format(len(cache['truth'])))
         elif phase == 0:
-            header(fig, 'scoring, annulus {} λ/D with the model of regime {} of {}'.format(sep, r + 1, nreg))
+            header(fig, 'scoring pixel by pixel, annulus {} λ/D, model of regime {} of {}'.format(sep, r + 1, nreg))
         else:
             header(fig, 'thresholding, annulus {} λ/D'.format(sep))
         ty = y0 + side + 0.45
         if phase == 0:
+            p = pix[k]
+            j = m - 1
+            x, y, mlar, snr, sc = p['x'][j], p['y'][j], p['mlar'][j], p['snr'][j], float(p['score'][j])
             # (a) residual image with the pixel being scored
-            x, y, mlar, snr, sc = pixel(k)
             a = box(fig, xl, y0, side, side)
             fld.draw(a, resid)
-            ring(a, sep, P['spk'] if is_speckle(cache, cache['regimes'][r]) else P['bck'])
+            ring(a, sep, ec)
             a.add_patch(Rectangle((x - fld.lo - psize / 2, y - fld.lo - psize / 2), psize, psize, fill=False,
                                   lw=2.0, ec='white'))
-            title(fig, xl + side / 2, ty, '(a) Residual image', 'the pixel being scored, in white')
-            # (b) the pixel through the model of its regime
-            title(fig, 5.95, ty, '(b) One pixel through the model', 'its patch sequence and S/N curve, as in training')
-            for j, kk in enumerate(SHOWN):
-                a = box(fig, 3.65 + (j % 4) * 0.5, y0 + 1.75 - (j // 4) * 0.52, 0.45, 0.45)
+            a.plot([x - fld.lo], [y - fld.lo], 's', ms=3, color='white')
+            title(fig, xl + side / 2, ty, '(a) Residual image', 'the pixel being scored and its patch')
+            # (b) the pixel through the trained model of its regime
+            title(fig, 5.85, ty, '(b) One pixel through the model', 'its patch sequence and S/N curve')
+            for i, kk in enumerate(SHOWN):
+                a = box(fig, 3.6 + (i % 4) * 0.48, y0 + 1.75 - (i // 4) * 0.5, 0.43, 0.43)
                 a.imshow(mlar[list(PCS).index(kk)], origin='lower', cmap=P['cmap'], interpolation='nearest')
-            a = fig.add_axes((3.7 / W, (y0 + 0.2) / H, 1.85 / W, 0.75 / H))
+            a = fig.add_axes((3.65 / W, (y0 + 0.2) / H, 1.8 / W, 0.7 / H))
             style_plot(a)
             a.plot(PCS, snr, color=P['accent_text'], lw=1.5)
             a.set_xticks([1, 8, 16]), a.set_yticks([])
             a.set_xlabel('k', fontsize=9, labelpad=0, style='italic')
-            arrow(fig, 5.75, y0 + 1.4, 6.2, y0 + 1.4, P['accent_text'])
-            ec = P['spk'] if is_speckle(cache, cache['regimes'][r]) else P['bck']
-            rbox(fig, 6.25, y0 + 0.95, 7.2, y0 + 1.85, ec)
-            text(fig, 6.72, y0 + 1.5, 'model', ha='center', va='center', fontsize=11, fontweight='bold')
-            text(fig, 6.72, y0 + 1.22, 'regime {}'.format(r + 1), ha='center', va='center', fontsize=9.5,
-                 color=P['sub'])
-            arrow(fig, 7.25, y0 + 1.4, 7.6, y0 + 1.4, P['accent_text'])
+            arrow(fig, 5.6, y0 + 1.4, 6.0, y0 + 1.4, P['accent_text'])
+            rbox(fig, 6.05, y0 + 0.95, 7.15, y0 + 1.85, ec)
+            text(fig, 6.6, y0 + 1.53, 'trained', ha='center', va='center', fontsize=10.5, fontweight='bold')
+            text(fig, 6.6, y0 + 1.27, 'model {}'.format(r + 1), ha='center', va='center', fontsize=10.5,
+                 fontweight='bold')
+            arrow(fig, 7.2, y0 + 1.4, 7.55, y0 + 1.4, P['accent_text'])
             cc = P['pos'] if sc >= 0.5 else P['neg']
             text(fig, 8.05, y0 + 1.48, '{:.2f}'.format(sc), ha='center', va='center', fontsize=16,
                  fontweight='bold', color=cc)
             text(fig, 8.05, y0 + 1.18, 'score', ha='center', va='center', fontsize=9, color=P['sub'])
-            # (c) confidence map filled annulus by annulus
+            # (c) confidence map, every pixel scored so far
+            done = in_ann(k - 1).copy()
+            done[p['y'][:m] - fld.lo, p['x'][:m] - fld.lo] = True
             a = box(fig, xr, y0, side, side)
-            show_map(a, np.where(in_ann(k), det, np.nan), P['cmap'], 0, 1)
+            show_map(a, np.where(done, det, np.nan), P['cmap'], 0, 1)
             a.set_facecolor(P['card'])
             ring(a, sep, 'white')
-            title(fig, xr + side / 2, ty, '(c) Confidence map', 'every pixel of the annulus scored')
+            a.add_patch(Rectangle((x - fld.lo - 0.5, y - fld.lo - 0.5), 1, 1, fill=False, lw=1.5, ec='white'))
+            title(fig, xr + side / 2, ty, '(c) Confidence map', 'the score written at the pixel, 0 to 1')
+            colourbar(fig, xr + 0.2, side - 0.4, sc)
         else:
             sep, r, f1, t, lt = anns[k]
             a = box(fig, xl, y0, side, side)
@@ -792,7 +813,8 @@ def inference_anim(cache_path, out):
             a.set_facecolor(P['card'])
             if not end:
                 ring(a, sep, 'white')
-            title(fig, xl + side / 2, ty, '(a) Confidence map', 'all annuli scored')
+            title(fig, xl + side / 2, ty, '(a) Confidence map', 'all pixels scored')
+            colourbar(fig, xl + 0.2, side - 0.4)
             a = fig.add_axes((4.3 / W, (y0 + 0.4) / H, 3.3 / W, (side - 0.4) / H))
             style_plot(a)
             a.set_xlim(0, 1), a.set_ylim(0, 1.05)
@@ -814,7 +836,18 @@ def inference_anim(cache_path, out):
 
     frames, durations = [], []
     for k in range(n):
-        frames.append(picture(0, k)), durations.append(1600 if k < 2 else 1100)
+        npx = len(pix[k]['x'])
+        top = int(np.argmax(pix[k]['score'])) + 1     # the sweep stops at the best pixel of the annulus
+        if k == 0:      # the first pixels one by one, then faster
+            steps = list(range(1, 7)) + [int(v) for v in np.linspace(6, npx, 6)[1:]]
+        else:
+            steps = [int(v) for v in np.linspace(0, npx, 6)[1:]]
+        steps = sorted(set(steps) | {top})
+        for i, m in enumerate(steps):
+            slow = (k == 0 and i < 6) or (m == top and pix[k]['score'][m - 1] >= 0.5)
+            frames.append(picture(0, k, m)), durations.append(1500 if slow else 300)
+        durations[-1] = 700
+    durations[-1] = 1500
     for k in range(n):
         frames.append(picture(1, k)), durations.append(1300 if k < 2 else 900)
     frames.append(picture(1, n - 1, end=True)), durations.append(6000)
