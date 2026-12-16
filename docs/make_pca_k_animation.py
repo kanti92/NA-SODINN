@@ -1,17 +1,21 @@
 """Figure 3 of the README: the same observation processed with more and more principal components.
 
-The simulated sequence of Fig. 2 (``make_adi_animation.py``) is processed by PCA with k = 1 to 16 principal
-components, and every residual cube is rotated back and averaged into one post-processed frame. The animation
-goes through k one value at a time, on a card with three parts, labelled (a) to (c) so that the text of the
-README can refer to them.
+A simulation in the style of Fig. 2 (``make_adi_animation.py``, whose optics and helpers it reuses), with two
+differences that bring out how a faint planet and the speckles respond to the number k of principal components.
+The planet is fainter and closer to the star, and the sky turns less, so that a model with many components
+starts to take the planet too. The speckles change slowly during the night, as a mix of a few aberration
+patterns that drift, so that every new component removes a little more of them. The sequence is processed by
+PCA with k = 1 to 16 principal components, and every residual cube is rotated back and averaged into one
+post-processed frame. The animation goes through k one value at a time, on a card with three parts, labelled
+(a) to (c) so that the text of the README can refer to them.
 
-(a) The post-processed frame for the current k, on one colour scale for every k so that the fading shows. The
-    planet is marked with a circle and two bright speckles with squares.
+(a) The post-processed frame for the current k. The planet is marked with a circle and two speckles, the
+    brightest of the S/N map for k = 1, with squares.
 (b) A small patch centred on the planet and on each speckle, one per value of k, filled in as k grows. These
     are the patch sequences that NA-SODINN classifies.
-(c) The signal-to-noise ratio of the planet and of the speckles, the highest value of the S/N map of Fig. 2 in a
-    box of 3 x 3 pixels around each. The planet keeps most of its S/N as k grows, while the S/N of the speckles
-    drops, since every new component removes more of them, and their shape changes too.
+(c) The signal-to-noise ratio of the planet and of the speckles, the highest value of the S/N map in a box of
+    3 x 3 pixels around each. The S/N of the planet first rises, as the speckles around it are removed, and
+    then falls, as the model starts to take the planet too. The S/N of the speckles mostly falls.
 
     python docs/make_pca_k_animation.py --theme dark
 """
@@ -33,7 +37,12 @@ from PIL import Image  # noqa: E402
 import make_adi_animation as adi  # noqa: E402
 
 K_MAX = 16  # the numbers of principal components, 1 to K_MAX, as in NA-SODINN
-SPECKLES = ((-44.5, 11.5), (15.5, 27.5))  # (x, y) offsets from the star of two bright speckles of the frame for k = 1
+N_FRAMES, ROTATION = 40, 45.0  # exposures and total rotation of the sky (degrees)
+RADIUS, PLANET = 40.0, 3e-5  # planet: separation (pixels) and brightness, about a third of the planet of Fig. 2
+DRIFT, MODES, DECAY, CHANGING = 0.25, 10, 0.5, 0.03  # slowly drifting aberrations (rms, patterns, fall-off of
+#                                                      their strength) and the part that changes every exposure
+SEED = 5
+SPECKLES = ((-28.5, -39.5), (10.5, 24.5))  # (x, y) offsets from the star of two speckles, bright in the S/N map for k = 1
 PATCH = 7  # half width of the patches in pixels
 STEP_MS, FIRST_MS, HOLD_MS = 700, 1600, 5000  # duration of one value of k, of the first picture and of the last one
 DPI = 118
@@ -43,7 +52,7 @@ T = adi.T
 def post_processed():
     """The post-processed frame for every k from 1 to K_MAX, the position of the planet in it, and the pixel
     grid centred on the star."""
-    frames, _, angles, _ = adi.observe()
+    frames, angles = observe()
     turned = angles - angles[0]
     flat = frames.reshape(len(frames), -1)
     centred = flat - flat.mean(axis=0)
@@ -53,7 +62,39 @@ def post_processed():
         basis = components[:k]
         residuals = (centred - centred @ basis.T @ basis).reshape(frames.shape)
         finals.append(np.mean([adi.rotate_back(r, t) for r, t in zip(residuals, turned)], axis=0))
-    return np.array(finals), np.array(adi.planet_position(angles[0]))
+    return np.array(finals), planet_position(angles[0])
+
+
+def planet_position(angle):
+    """(x, y) offset from the star for a sky angle in degrees, counted from the top towards the left."""
+    return np.array([-RADIUS * np.sin(np.radians(angle)), RADIUS * np.cos(np.radians(angle))])
+
+
+def observe():
+    """The simulated sequence and the orientation of the sky in every exposure. The phase aberrations are a
+    static part, a few patterns whose strength drifts as a random walk over the night, and a small part that
+    changes in every exposure, behind a perfect coronagraph, as in ``make_adi_animation.observe``."""
+    n = adi.N
+    rng = np.random.default_rng(SEED)
+    y, x = np.mgrid[:n, :n] - n / 2 + 0.5
+    pupil = ((np.hypot(x, y) <= adi.NPUP / 2) & (np.hypot(x, y) >= adi.NPUP * 0.07)).astype(float)
+    inside = pupil > 0
+    star = adi.image(pupil)
+    peak = star.max()
+    star /= peak
+    static = adi.STATIC_RMS * adi.screen(rng, 1.3)
+    patterns = [adi.screen(rng, 1.3) for _ in range(MODES)]
+    walks = [np.cumsum(rng.normal(size=N_FRAMES)) for _ in range(MODES)]
+    walks = [(w - w.mean()) / w.std() for w in walks]
+    angles = adi.START_ANGLE + np.linspace(0, ROTATION, N_FRAMES)
+    frames = []
+    for j, angle in enumerate(angles):
+        drift = sum(w[j] * p * (i + 1) ** -DECAY for i, (w, p) in enumerate(zip(walks, patterns))) / np.sqrt(MODES)
+        wave = pupil * np.exp(1j * (static + DRIFT * drift + CHANGING * adi.screen(rng, 1.3)))
+        speckles = adi.image(wave - wave[inside].mean() * pupil) / peak
+        dx, dy = planet_position(angle)
+        frames.append(speckles + PLANET * adi.shift(star, (dy, dx), order=1))
+    return np.array(frames), angles
 
 
 def main(out):
@@ -69,7 +110,7 @@ def main(out):
     curves = np.array([[s[r - 1:r + 2, c - 1:c + 2].max() for s in snr] for r, c in centre])
     patches = np.array([[f[r - PATCH:r + PATCH + 1, c - PATCH:c + PATCH + 1] for f in finals] for r, c in centre])
     cut = slice(n // 2 - adi.HALF, n // 2 + adi.HALF)
-    scale = np.percentile(np.abs(finals[0][cut, cut][np.hypot(x, y)[cut, cut] > 12]), 99.8)
+    outside = np.hypot(x, y)[cut, cut] > 12
     for i, (target, curve) in enumerate(zip(names, curves)):
         print(f"{target:10s}", " ".join(f"{v:.2f}" for v in curve))
 
@@ -99,12 +140,12 @@ def main(out):
     heading(0.865, "(c) S/N along k")
     caption(0.17, "the same observation, processed\nwith more and more components")
     caption(0.52, "one patch per value of k, the samples\nthat NA-SODINN classifies")
-    caption(0.865, "the planet keeps its S/N,\nthe speckles lose theirs")
+    caption(0.865, "the planet rises and then falls,\nthe speckles fade")
 
     frame_ax = fig.add_axes((0.085, 0.2, 0.17, 0.17 * width / height))
     frame_ax.axis("off")
-    look = dict(cmap="inferno", vmin=-scale, vmax=scale, origin="lower", interpolation="nearest")
-    shown = frame_ax.imshow(finals[0][cut, cut], extent=(-adi.HALF, adi.HALF, -adi.HALF, adi.HALF), **look)
+    shown = frame_ax.imshow(finals[0][cut, cut], extent=(-adi.HALF, adi.HALF, -adi.HALF, adi.HALF), cmap="inferno",
+                            origin="lower", interpolation="nearest")
     frame_ax.add_patch(Circle((0, 0), 9, color=T["card"], zorder=3))
     for at, colour in zip(targets, colours):
         if colour == adi.RED:
@@ -128,7 +169,6 @@ def main(out):
         bottom = top - (i + 1) * tall - i * 0.05
         fig.text(left - 0.008, bottom + tall / 2, names[i], fontsize=12, ha="right", va="center",
                  color=adi.RED if i == 0 else T["mark"], fontweight="bold")
-        peak = np.abs(patches[i, 0]).max()
         for k in range(K_MAX):
             ax = fig.add_axes((left + k * (size + gap / 3), bottom, size, tall))
             ax.set_xticks([])
@@ -136,6 +176,7 @@ def main(out):
             ax.set_facecolor(T["card"])
             for side in ax.spines.values():
                 side.set_color(T["border"])
+            peak = np.abs(patches[i, k]).max()  # every patch on its own scale
             image = ax.imshow(patches[i, k], cmap="inferno", vmin=-peak, vmax=peak, origin="lower",
                               interpolation="nearest", visible=False)
             row.append(image)
@@ -165,6 +206,8 @@ def main(out):
 
     def picture(k):
         shown.set_data(finals[k - 1][cut, cut])
+        scale = np.percentile(np.abs(finals[k - 1][cut, cut][outside]), 99.8)  # the scale of every frame
+        shown.set_clim(-scale, scale)
         label.set_text(f"k = {k}")
         for i in range(rows):
             for j in range(K_MAX):
