@@ -586,7 +586,7 @@ def training_anim(cache_path, out):
     cache = load_cache(cache_path)
     regs = cache['per_regime']
     W, H = 12.0, 4.6
-    y0, mid = 1.35, 1.85    # bottom and middle of the network row
+    y0 = 1.35    # bottom of the network row
 
     def network(fig, A, patches, snr, lab, reveal, chans):
         """The network drawn as a classic CNN diagram, every layer a block of feature maps in perspective,
@@ -598,7 +598,6 @@ def training_anim(cache_path, out):
               ha='left')
         g = fig.add_axes((0, 0, 1, 1), zorder=2)
         g.set_xlim(0, W), g.set_ylim(0, H), g.axis('off')
-        face = matplotlib.colors.to_rgba(on, 0.18)
         side = matplotlib.colors.to_rgba(on, 0.32)
         roof = matplotlib.colors.to_rgba(on, 0.45)
 
@@ -803,7 +802,7 @@ def inference_anim(cache_path, out, part='inference'):
         for i, sep in enumerate(reg['regime']):
             anns.append((sep, r, reg['f1_curves'][i], reg['thresholds'][i], reg['list_thr']))
     anns.sort(key=lambda a: a[0])
-    n, nreg = len(anns), len(cache['per_regime'])
+    n = len(anns)
     psize = cache['per_regime'][0]['patch']
     W, H = 12.0, 5.3
     side, y0 = 2.75, 0.85
