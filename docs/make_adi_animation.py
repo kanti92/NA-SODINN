@@ -270,7 +270,7 @@ def main(out):
             planet_path(sheets, 0)
             for s in tracked:
                 through([s] * sheets, 0, TRACK)
-        state(0, "as recorded, the speckles (squares)\ndo not move, the planet (circle) does")
+        state(0, "the speckles (squares) stay in place,\nthe planet (circle) moves")
         # the model of the speckles, the same for every frame
         out = part > 2 or (part == 2 and fade == 1)  # the model is fully there
         heading(model_x, "(b) Speckle model", part > 2 or (part == 2 and fade > 0))
@@ -355,7 +355,7 @@ def main(out):
                   planet=(x0 + size * places[0][0], y + size * places[0][1]))
         tx = x0 + size * HALF + 140
         rows = [("star", y, "The star", "at the centre, behind the coronagraph", T["title"]),
-                ("speckle", y + 105, "Speckle noise (squares)", "starlight scattered by the optics,\nfixed in the frame",
+                ("speckle", y + 105, "Speckle noise (squares)", "starlight scattered by the optics, fixed\nin place but varying in intensity",
                  T["mark"]),
                 ("planet", y - 95, "A planet (circle)", "faint, hidden in the noise,\nmoves with the sky", T["title"])]
         for key, ty, title, note, colour in rows:
@@ -415,4 +415,4 @@ if __name__ == "__main__":
     ap.add_argument("--theme", default="light", choices=("light", "dark"))
     args = ap.parse_args()
     T.update(THEMES[args.theme])
-    main(Path(__file__).parent / "figures" / ("data_adi" + ("_dark" if args.theme == "dark" else "") + ".gif"))
+    main(Path(__file__).parent / "figures" / ("adi_data" + ("_dark" if args.theme == "dark" else "") + ".gif"))
