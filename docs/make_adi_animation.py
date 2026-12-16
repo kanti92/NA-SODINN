@@ -161,14 +161,14 @@ def main(out, data_out):
     tracked = bright_speckles(models.mean(axis=0))
     places = [np.array(planet_position(angles[k])) for k in SHOWN]  # the planet in the frames that are drawn
     levels = np.arange(len(SHOWN))
-    model_x, centre_x, right_x, snr_x = 335.0, 700.0, 1100.0, 1425.0  # model, residuals, final image and its map
+    model_x, centre_x, rot_x, right_x, snr_x = 335.0, 690.0, 1050.0, 1440.0, 1765.0  # every column of the figure
     top_y = levels[-1] * GAP
     middle = top_y / 2
 
     # two figures of the same scale, 1 Data (still) and 2 Angular differential imaging (animated), each on a card
-    width, margin = 15.6, 0.1  # inches
+    margin, inch = 0.1, 15.6 / 1870  # inches, and inches per unit of the drawing
     xlim, low_ylim, top_ylim = (-275, snr_x + BIG * HALF + 50), (-150, top_y + 232), (-25, 445)
-    inch = width / (xlim[1] - xlim[0])  # inches per unit of the drawing
+    width = inch * (xlim[1] - xlim[0])
     figures = []
     for lim in (low_ylim, top_ylim):
         h = inch * (lim[1] - lim[0])
@@ -295,32 +295,38 @@ def main(out, data_out):
             for s in tracked:
                 through([s] * len(SHOWN), model_x, TRACK)
             state(model_x, f"each frame on the first {K_PCA}\nprincipal components")
-        # the cube of residuals, as subtracted and then rotated back
-        heading(centre_x, "(d) Rotated residuals" if part >= 4 else "(c) Cube of residuals", part >= 3)
+        # the cube of residuals, as subtracted
+        heading(centre_x, "(c) Residuals", part >= 3)
         sign((model_x + centre_x) / 2 + 5, "=", part >= 3)
         for level, k in zip(levels, SHOWN):
             if part < 3:
                 placeholder(level, centre_x)
                 continue
-            lay(residuals[k][cut, cut], level, centre_x, turned[k] * step, planet=places[level], order=level,
-                alpha=fade if part == 3 else 1.0)
-            if part >= 4:
-                ax.text(*project(HALF + 62, -HALF, level, centre_x), f"{turned[k] * step:.0f}\N{DEGREE SIGN}", ha="right",
-                        va="bottom", fontsize=12, color=RED, fontweight="bold")
+            lay(residuals[k][cut, cut], level, centre_x, planet=places[level], order=level, alpha=fade if part == 3 else 1.0)
         if part >= 3:
-            planet_path(len(SHOWN), centre_x, step)
-            if part == 3:
-                state(centre_x, "most of the speckles are gone, the\nplanet is still lost in what remains")
-            else:
-                state(centre_x, "every frame rotated back,\nthe planet lines up (circles)")
+            planet_path(len(SHOWN), centre_x)
+            state(centre_x, "most of the speckles are gone, the\nplanet is still lost in what remains")
+        # the same residuals, rotated back
+        heading(rot_x, "(d) Rotated residuals", part >= 4)
+        between((centre_x + rot_x) / 2 + 5, "rotate", part >= 4)
+        for level, k in zip(levels, SHOWN):
+            if part < 4:
+                placeholder(level, rot_x)
+                continue
+            lay(residuals[k][cut, cut], level, rot_x, turned[k] * step, planet=places[level], order=level)
+            ax.text(*project(HALF + 62, -HALF, level, rot_x), f"{turned[k] * step:.0f}\N{DEGREE SIGN}", ha="right",
+                    va="bottom", fontsize=12, color=RED, fontweight="bold")
+        if part >= 4:
+            planet_path(len(SHOWN), rot_x, step)
+            state(rot_x, "every frame rotated back,\nthe planet lines up (circles)")
         # the mean of the rotated frames, seen from the front
         mid = levels.mean()
         heading(right_x, "(e) Post-processed frame", part >= 5)
-        between((centre_x + right_x) / 2 + 22, "average", part >= 5 and merge == 1)
+        between((rot_x + right_x) / 2 + 22, "average", part >= 5 and merge == 1)
         if part == 5 and merge < 1:  # the frames of the cube leave it and come together
             ease = merge * merge * (3 - 2 * merge)
             for level, k in zip(levels, SHOWN):
-                lay(back[k][cut, cut], level + (mid - level) * ease, centre_x + (right_x - centre_x) * ease, flat=ease,
+                lay(back[k][cut, cut], level + (mid - level) * ease, rot_x + (right_x - rot_x) * ease, flat=ease,
                     order=20 + level, size=1 + (BIG - 1) * ease)
         elif part >= 5:
             if fade < 1 and part == 5:  # the frames have met, their mean takes over
@@ -351,7 +357,7 @@ def main(out, data_out):
         card_title(top, 405, "1", "Data")
         top.text(-180, 368, f"a sequence of {N_FRAMES} exposures of one star over one night", fontsize=13.5, ha="left",
                  va="center", color=T["sub"])
-        x0, y, size = 430.0, 170.0, 1.5
+        x0, y, size = 560.0, 170.0, 1.5
         look = dict(cmap="inferno", vmin=0, vmax=bright**0.5)
         for depth, k in reversed(list(enumerate(SHOWN[1:], 1))):
             lay(np.sqrt(np.clip(frames[k][cut, cut], 0, None)), (y + depth * 14) / GAP, x0 + depth * 20, flat=1.0,
@@ -424,5 +430,5 @@ if __name__ == "__main__":
     args = ap.parse_args()
     T.update(THEMES[args.theme])
     dark = "_dark" if args.theme == "dark" else ""
-    main(Path(__file__).parent / "figures" / f"adi_postprocessing{dark}.gif",
-         Path(__file__).parent / "figures" / f"observation_frame{dark}.png")
+    main(Path(__file__).parent / "figures" / f"adi_steps{dark}.gif",
+         Path(__file__).parent / "figures" / f"observation_exposure{dark}.png")
