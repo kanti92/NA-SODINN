@@ -14,7 +14,7 @@ The summary below walks through the training data, the model, the inference and 
 
 ## Summary
 
-- **THE TASK.** To directly image exoplanets, a large ground-based telescope is equipped with a coronagraph instrument to take images of a star. However, these images are dominated by speckle noise, a pattern of starlight scattered by atmospheric and instrumental aberrations. Speckles have the same size and shape as a planet and can be many orders of magnitude brighter, preventing its detection (Fig. 1). 
+- **THE TASK.** To directly image exoplanets, a large ground-based telescope is equipped with a coronagraph instrument to take images of a star. However, as observed in Fig.1, these images are dominated by speckle noise, a pattern of starlight scattered by atmospheric and instrumental aberrations. Speckles have the same size and shape as a planet and can be many orders of magnitude brighter, preventing its detection. 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/telescope_image_dark.png">
