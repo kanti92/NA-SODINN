@@ -3,9 +3,10 @@
 A small simulation, meant as an illustration, of a sequence of 40 exposures at one wavelength. The
 speckle field comes from static aberrations of the optics, plus a small part that changes from one exposure to
 the next, behind a perfect coronagraph, and a faint planet rotates around the star with the sky. The frames are
-drawn as sheets seen at an angle and stacked in time, as in ``make_adi_sdi_figure.py``. The animation has six
-parts, labelled (a) to (f) in the headings so that the text of the README can refer to them, after an opening
-picture of one exposure that points at the star, the speckle noise and the planet.
+drawn as sheets seen at an angle and stacked in time, as in ``make_adi_sdi_figure.py``. The figure has two rows,
+as in the README figures of SpeckleNet. The first, 1 Data, stays still and shows one exposure of the sequence
+with the star, the speckle noise and the planet pointed at. The second, 2 Angular differential imaging, is
+animated in six parts, labelled (a) to (f) in the headings so that the text of the README can refer to them.
 
 1. The cube as recorded builds up, four of its 40 frames. Three speckles are followed with a square, they do not
    move, and the planet lies at a different place in each frame.
@@ -35,7 +36,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
-from matplotlib.patches import FancyArrowPatch  # noqa: E402
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch  # noqa: E402
 from matplotlib.transforms import Affine2D  # noqa: E402
 from PIL import Image  # noqa: E402
 from scipy.ndimage import gaussian_filter, map_coordinates, maximum_filter, shift  # noqa: E402
@@ -52,9 +53,11 @@ SLOW_MS, PAUSE_MS, HOLD_MS = 190, 1800, 4000  # duration of the pictures of the 
 RED, TRACK = "#d1495b", "#7fe3ff"
 BIG = 1.5  # the final image and its map are drawn larger than the frames of the cubes
 THEMES = {  # light for the light theme of GitHub, dark for its dark theme (background #0d1117)
-    "light": dict(bg="white", title="black", text="0.15", line="0.2", off="0.75", dim="0.8", dash="0.78", sub="#59636e", mark="#0b7fa6"),
+    "light": dict(bg="white", title="black", text="0.15", line="0.2", off="0.75", dim="0.8", dash="0.78", sub="#59636e", mark="#0b7fa6",
+                  card="#f6f8fa", border="#d0d7de", accent="#1f6feb", arrow="#1f6feb"),
     "dark": dict(bg="#0d1117", title="#e6edf3", text="#e6edf3", line="#8b949e", off="#484f58", dim="#484f58",
-                 dash="#484f58", sub="#8b949e", mark=TRACK),
+                 dash="#484f58", sub="#8b949e", mark=TRACK,
+                 card="#161b22", border="#30363d", accent="#1f6feb", arrow="#e6edf3"),
 }
 T = dict(THEMES["light"])
 
@@ -155,35 +158,54 @@ def main(out):
     top_y = levels[-1] * GAP
     middle = top_y / 2
 
-    fig, ax = plt.subplots(figsize=(15.6, 5.4), facecolor=T["bg"])
-    fig.subplots_adjust(left=0, right=1, top=1, bottom=0)
-    ax.set_aspect("equal")
-    ax.axis("off")
-    ax.set_xlim(-245, snr_x + BIG * HALF + 20)
-    ax.set_ylim(-125, top_y + 135)
+    # two rows of the same scale, 1 Data above and 2 Angular differential imaging below, each on a card
+    width, margin = 15.6, 0.1  # inches
+    xlim, low_ylim, top_ylim = (-275, snr_x + BIG * HALF + 50), (-150, top_y + 214), (-25, 445)
+    inch = width / (xlim[1] - xlim[0])  # inches per unit of the drawing
+    low_h, top_h = inch * (low_ylim[1] - low_ylim[0]), inch * (top_ylim[1] - top_ylim[0])
+    height = low_h + top_h
+    fig = plt.figure(figsize=(width, height), facecolor=T["bg"])
+    ax = fig.add_axes((0, 0, 1, low_h / height))
+    top = fig.add_axes((0, low_h / height, 1, top_h / height))
+    for axis, lim in ((ax, low_ylim), (top, top_ylim)):
+        axis.set_aspect("equal")
+        axis.axis("off")
+        axis.set_xlim(*xlim)
+        axis.set_ylim(*lim)
+    for y0, h in ((margin, low_h - 1.5 * margin), (low_h + margin / 2, top_h - 1.5 * margin)):
+        fig.patches.append(FancyBboxPatch((margin, y0), width - 2 * margin, h, boxstyle="round,pad=0,rounding_size=0.12",
+                                          transform=fig.dpi_scale_trans, fc=T["card"], ec=T["border"], lw=1.2,
+                                          zorder=-1))
+
+    def card_title(axis, y, number, text):
+        axis.add_patch(plt.Circle((-215, y), 19, color=T["accent"], zorder=400))
+        axis.text(-215, y, number, fontsize=17, fontweight="bold", ha="center", va="center", color="white", zorder=401)
+        axis.text(-180, y, text, fontsize=21, fontweight="bold", ha="left", va="center", color=T["title"])
 
     def project(u, v, level, x0):
         """Drawing coordinates of the point (u, v) of the image lying at ``level`` in the stack standing at x0."""
         u, v, level = np.broadcast_arrays(u, v, level)
         return x0 + u + SHEAR * v, level * GAP + SQUASH * v
 
-    def lay(img, level, x0, angle=0.0, planet=None, order=0, flat=0.0, alpha=1.0, size=1.0, squares=(), **colours):
+    def lay(img, level, x0, angle=0.0, planet=None, order=0, flat=0.0, alpha=1.0, size=1.0, squares=(), axis=None,
+            **colours):
         """Draw one image of a stack, turned by ``angle`` in its own plane, with a circle at ``planet`` and squares
         at ``squares``. ``flat`` goes from 0, the image lying in the stack, to 1, the image seen from the front,
-        and ``size`` enlarges it."""
+        and ``size`` enlarges it. ``axis`` is the row, the lower one by default."""
+        on = axis or ax
         shear, squash = SHEAR * (1 - flat), SQUASH + (1 - SQUASH) * flat
         sheet = (Affine2D().rotate_deg(-angle).scale(size) + Affine2D.from_values(1, 0, shear, squash, x0, level * GAP)
-                 + ax.transData)
+                 + on.transData)
         z = 10 * order
         look = dict(cmap="inferno", vmin=-scale, vmax=scale) | colours
-        ax.imshow(img, origin="lower", extent=[-HALF, HALF, -HALF, HALF], transform=sheet, zorder=z, alpha=alpha, **look)
-        ax.add_patch(plt.Rectangle((-HALF, -HALF), 2 * HALF, 2 * HALF, fill=False, ec=T["line"], lw=1.0, transform=sheet,
+        on.imshow(img, origin="lower", extent=[-HALF, HALF, -HALF, HALF], transform=sheet, zorder=z, alpha=alpha, **look)
+        on.add_patch(plt.Rectangle((-HALF, -HALF), 2 * HALF, 2 * HALF, fill=False, ec=T["line"], lw=1.0, transform=sheet,
                                    zorder=z + 1, alpha=alpha))
-        ax.add_patch(plt.Circle((0, 0), 7, color="#3a3a3a", transform=sheet, zorder=z + 1, alpha=alpha))
+        on.add_patch(plt.Circle((0, 0), 7, color="#3a3a3a", transform=sheet, zorder=z + 1, alpha=alpha))
         if planet is not None:
-            ax.add_patch(plt.Circle(planet, 9, fill=False, ec="white", lw=1.6, transform=sheet, zorder=z + 1, alpha=alpha))
+            on.add_patch(plt.Circle(planet, 9, fill=False, ec="white", lw=1.6, transform=sheet, zorder=z + 1, alpha=alpha))
         for at in squares:
-            ax.add_patch(plt.Rectangle(at - 6, 12, 12, fill=False, ec=TRACK, lw=1.4, transform=sheet, zorder=z + 1))
+            on.add_patch(plt.Rectangle(at - 6, 12, 12, fill=False, ec=TRACK, lw=1.4, transform=sheet, zorder=z + 1))
 
     def placeholder(level, x0, flat=False):
         u, v = np.array([-1, 1, 1, -1, -1]) * HALF, np.array([-1, -1, 1, 1, -1]) * HALF
@@ -236,6 +258,7 @@ def main(out):
         and the image of the part, model, residuals, final image or map, is faded in by ``fade``."""
         for artist in ax.images + ax.patches + ax.lines + ax.texts:
             artist.remove()
+        card_title(ax, top_y + 183, "2", "Angular differential imaging (ADI)")
         # the cube as recorded
         heading(0, "(a) ADI cube")
         for level, k in list(zip(levels, SHOWN))[:sheets]:
@@ -315,53 +338,36 @@ def main(out):
         fig.canvas.draw()
         return Image.fromarray(np.asarray(fig.canvas.buffer_rgba())[..., :3].copy())
 
-    def opening(move=0.0, labels=1.0):
-        """The opening picture, the first exposure seen from the front with the star, the speckle noise and the
-        planet pointed at. ``labels`` fades the pointers out, then ``move`` takes the exposure, from 0 to 1, down to
-        its place at the bottom of the cube (a)."""
-        for artist in ax.images + ax.patches + ax.lines + ax.texts:
-            artist.remove()
-        ease = move * move * (3 - 2 * move)
-        x0, size, level = 470.0 * (1 - ease), 2.0 - ease, levels.mean() * (1 - ease)
+    def data_row():
+        """The first row, still, one exposure seen from the front with the other exposures of the night behind it,
+        and pointers to the star, the speckle noise and the planet."""
+        card_title(top, 405, "1", "Data")
+        top.text(-180, 368, f"a sequence of {N_FRAMES} exposures of one star over one night", fontsize=13.5, ha="left",
+                 va="center", color=T["sub"])
+        x0, y, size = 430.0, 170.0, 1.5
         look = dict(cmap="inferno", vmin=0, vmax=bright**0.5)
-        if move == 0:  # the other exposures of the night behind it
-            for depth, k in reversed(list(enumerate(SHOWN[1:], 1))):
-                lay(np.sqrt(np.clip(frames[k][cut, cut], 0, None)), levels.mean() + depth * 0.13, x0 + depth * 20,
-                    flat=1.0, size=size, order=-depth, **look)
-        lay(np.sqrt(np.clip(frames[0][cut, cut], 0, None)), level, x0, planet=places[0], flat=1.0 - ease, size=size,
-            order=1, squares=tracked, **look)
-        if labels == 0:
-            fig.canvas.draw()
-            return Image.fromarray(np.asarray(fig.canvas.buffer_rgba())[..., :3].copy())
-        y = middle
+        for depth, k in reversed(list(enumerate(SHOWN[1:], 1))):
+            lay(np.sqrt(np.clip(frames[k][cut, cut], 0, None)), (y + depth * 14) / GAP, x0 + depth * 20, flat=1.0,
+                size=size, order=-depth, axis=top, **look)
+        lay(np.sqrt(np.clip(frames[0][cut, cut], 0, None)), y / GAP, x0, planet=places[0], flat=1.0, size=size, order=1,
+            squares=tracked, axis=top, **look)
         at = dict(star=(x0, y), speckle=(x0 + size * tracked[0][0], y + size * tracked[0][1]),
                   planet=(x0 + size * places[0][0], y + size * places[0][1]))
         tx = x0 + size * HALF + 140
-        rows = [("star", y + 15, "The star", "at the centre, behind the coronagraph", T["title"]),
-                ("speckle", y + 125, "Speckle noise (squares)", "starlight scattered by the optics,\nfixed in the frame",
+        rows = [("star", y, "The star", "at the centre, behind the coronagraph", T["title"]),
+                ("speckle", y + 105, "Speckle noise (squares)", "starlight scattered by the optics,\nfixed in the frame",
                  T["mark"]),
                 ("planet", y - 95, "A planet (circle)", "faint, hidden in the noise,\nmoves with the sky", T["title"])]
         for key, ty, title, note, colour in rows:
-            ax.add_patch(FancyArrowPatch((tx - 12, ty), at[key], arrowstyle="-|>", mutation_scale=16, lw=1.6,
-                                         color=T["title"], alpha=labels, shrinkB=10, zorder=300,
-                                         connectionstyle="arc3,rad=0.15"))
-            ax.text(tx, ty, title, fontsize=15, fontweight="bold", ha="left", va="center", color=colour, alpha=labels)
-            ax.text(tx, ty - 18, note, fontsize=12.5, ha="left", va="top", color=T["sub"], alpha=labels,
-                    linespacing=1.2)
-        ax.text(x0, y - size * HALF - 22, f"exposure 1 of {N_FRAMES}, one night", fontsize=12, ha="center", va="top",
-                color=T["sub"], alpha=labels)
-        fig.canvas.draw()
-        return Image.fromarray(np.asarray(fig.canvas.buffer_rgba())[..., :3].copy())
+            top.add_patch(FancyArrowPatch((tx - 12, ty), at[key], arrowstyle="-|>", mutation_scale=16, lw=1.6,
+                                          color=T["arrow"], shrinkB=10, zorder=300, connectionstyle="arc3,rad=0.15"))
+            top.text(tx, ty, title, fontsize=15, fontweight="bold", ha="left", va="center", color=colour)
+            top.text(tx, ty - 18, note, fontsize=12.5, ha="left", va="top", color=T["sub"], linespacing=1.2)
+        top.text(x0, y - size * HALF - 16, f"exposure 1 of {N_FRAMES}", fontsize=12, ha="center", va="top",
+                 color=T["sub"])
 
+    data_row()
     pictures, durations = [], []
-    pictures.append(opening())  # the opening, one exposure and what is in it
-    durations.append(9000)  # time to read the pointers
-    for labels in np.linspace(1, 0, FADE_STEPS)[1:]:
-        pictures.append(opening(labels=labels))
-        durations.append(SLOW_MS)
-    for move in np.linspace(0, 1, MERGE_STEPS)[1:]:  # the exposure goes down to its place in the cube
-        pictures.append(opening(move=move, labels=0.0))
-        durations.append(SLOW_MS)
 
     def show(duration, *args, **kwargs):
         pictures.append(picture(*args, **kwargs))
@@ -369,6 +375,7 @@ def main(out):
 
     for sheets in range(1, len(SHOWN) + 1):  # part 1, the cube as recorded builds up
         show(900, 1, sheets)
+    durations[0] = 6000  # time to read the first row before the second starts
     durations[-1] = PAUSE_MS * 2
     for fade in np.linspace(0, 1, FADE_STEPS)[1:]:  # part 2, the model of the speckles is built
         show(SLOW_MS, 2, fade=fade)
@@ -390,9 +397,10 @@ def main(out):
 
     # one palette for the whole animation: both colour maps in full, greys for the text, and the colours of the marks
     colours = [plt.get_cmap(name)(np.linspace(0, 1, 100))[:, :3] for name in ("inferno", "viridis")]
-    colours += [np.repeat(np.linspace(0, 1, 44)[:, None], 3, axis=1), matplotlib.colors.to_rgba_array([RED, TRACK])[:, :3],
+    colours += [np.repeat(np.linspace(0, 1, 41)[:, None], 3, axis=1), matplotlib.colors.to_rgba_array([RED, TRACK])[:, :3],
                 np.array([[0.99, 0.99, 0.99], [0.83, 0.29, 0.36]]),
-                matplotlib.colors.to_rgba_array([T[k] for k in ("bg", "title", "line", "off", "sub", "mark")])[:, :3]]
+                matplotlib.colors.to_rgba_array([T[k] for k in ("bg", "title", "line", "off", "sub", "mark", "card",
+                                                                     "border", "accent")])[:, :3]]
     palette = Image.new("P", (1, 1))
     palette.putpalette((np.concatenate(colours) * 255).round().astype(np.uint8).ravel().tolist())
     pictures = [p.quantize(palette=palette, dither=Image.Dither.NONE) for p in pictures]
@@ -407,4 +415,4 @@ if __name__ == "__main__":
     ap.add_argument("--theme", default="light", choices=("light", "dark"))
     args = ap.parse_args()
     T.update(THEMES[args.theme])
-    main(Path(__file__).parent / "figures" / ("adi_principle" + ("_dark" if args.theme == "dark" else "") + ".gif"))
+    main(Path(__file__).parent / "figures" / ("data_adi" + ("_dark" if args.theme == "dark" else "") + ".gif"))
