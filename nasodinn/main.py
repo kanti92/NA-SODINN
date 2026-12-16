@@ -58,10 +58,10 @@ class nasodinn:
             computed for flux estimation. Default is pceval=1.
         ninj : integer
             Number of companions to be injected per annulus for flux range estimation. 
-            Default is ninj=400.
+            Default is ninj=300.
         niter : integer
             Number of different arrangements of circular apertures in each individual 
-            annulus within a rolling annulus. Default is niter=300.
+            annulus within a rolling annulus. Default is niter=200.
         min_aper_rollann : integer
             Minimum number of independent pixels to be considered to produce the rolling 
             annulus pavement along the PCA processed frame FoV. Default is min_aper_rollann=100.
@@ -71,7 +71,7 @@ class nasodinn:
             Rate of generated samples assigned to the training set. The rest will be for 
             the validation set. The split is done before the data augmentation. Default is 0.7.
         max_epochs : integer
-            Maximum number of epochs for the training. Default is 15.
+            Maximum number of epochs for the training. Default is 20.
         batch_size : integer
             Batch size for training. Default is 120.
         mindelta : float
@@ -90,10 +90,10 @@ class nasodinn:
             Default is da_rot_rate=0.3.
         da_avg_rate : float
             Rate of augmented samples by averages. It should be between 0 and 1. 
-            Default is da_rot_rate=0.5.
+            Default is da_avg_rate=0.5.
         da_shf_rate : float
             Rate of augmented samples by shifts. It should be between 0 and 1. 
-            Default is da_rot_rate=0.2.
+            Default is da_shf_rate=0.2.
         foldername : string
             Folder where results will be saved.
         thr_range : tuple
@@ -288,7 +288,7 @@ class nasodinn:
                 print("Warning: You are considering a low number of epochs.")
             self.max_epochs = max_epochs
 
-        # Checking the sixe of the batch for training
+        # Checking the size of the batch for training
         if not isinstance(batch_size, int) or batch_size <= 0:
             raise ValueError("Invalid batch_size: It is not a positive integer")
         else:
@@ -312,7 +312,7 @@ class nasodinn:
         else:
             self.patience = patience
 
-        # Checking the patience for training
+        # Checking the number of arrangements of apertures
         if not isinstance(niter, int):
             raise ValueError("Invalid niter: It is not a positive integer")
         else:
@@ -504,10 +504,9 @@ class nasodinn:
     def run(self):
 
         # Create folder to store results
-        if self.foldername is not False:
-            newfolder(self.foldername)
-        else:
-            print('For the .run routine, you need to specify "foldername" first.')
+        if self.foldername is False:
+            raise ValueError('The .run routine needs a "foldername" to write the results')
+        newfolder(self.foldername)
 
 
         parameters = {

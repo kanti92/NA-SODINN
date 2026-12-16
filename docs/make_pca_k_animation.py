@@ -5,7 +5,7 @@ differences that bring out how a faint planet and the speckles respond to the nu
 The planet is fainter and closer to the star, and the sky turns less, so that a model with many components
 starts to take the planet too. The speckles change slowly during the night, as a mix of a few aberration
 patterns that drift, so that every new component removes a little more of them. The sequence is processed by
-PCA with k = 1 to 30 principal components (NA-SODINN uses 1 to 16, the figure goes further so that the
+PCA with k = 1 to 30 principal components (the demonstration run of Figs. 4 to 6 uses 1 to 16, the figure goes further so that the
 planet is seen to fade), and every residual cube is rotated back and averaged into one
 post-processed frame. The animation goes through k one value at a time, on a card with three parts, labelled
 (a) to (c) so that the text of the README can refer to them.

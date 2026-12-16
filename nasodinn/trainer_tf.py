@@ -44,7 +44,7 @@ class train:
             stopping. Default is 0.001.
         patience : integer
             Number of epochs with no improvement in the validation accuracy beyond 'mindelta' before 
-            triggering early stopping. Default is 3.
+            triggering early stopping. Default is 5.
         lrate : float
             Step size at which the optimizer adjusts model weights during each epoch to minimize the 
             loss function. Default is 0.003.

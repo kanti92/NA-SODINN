@@ -33,7 +33,7 @@ ns.run()
 |---|---|
 | `Regimes/` | figures of the noise-regime analysis |
 | `Injection_fluxes/` | flux ranges used for the injections of each annulus |
-| `Models/` | one trained model per noise regime (Keras format) |
+| `Models/` | one trained model per noise regime (.keras or .pt, depending on the backend) |
 | `Detection_map/` | confidence map (`detmap`), threshold map and F1 map (`thrmap_f1`), F1 curves, optimal thresholds, S/N maps |
 | `report.txt` | the parameters of the run |
 

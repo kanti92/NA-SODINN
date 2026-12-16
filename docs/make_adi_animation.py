@@ -4,10 +4,10 @@ to the post-processed frame.
 A small simulation, meant as an illustration, of a sequence of 40 exposures at one wavelength. The
 speckle field comes from static aberrations of the optics, plus a small part that changes from one exposure to
 the next, behind a perfect coronagraph, and a faint planet rotates around the star with the sky. The frames are
-drawn as sheets seen at an angle and stacked in time, as in ``make_adi_sdi_figure.py``. There are two figures,
-on cards as in the README figures of SpeckleNet. The first, 1 What does a telescope observation look like?, is a short animation (GIF) in which a large telescope
-points at a star and one image comes out, with the star, the speckle noise and the planet pointed at. The second, 2 Angular differential imaging,
-is an animation (GIF) in five parts, labelled (a) to (e) in the headings so that the text of the README can refer to them.
+drawn as sheets seen at an angle and stacked in time. There are two figures, each on a card with a numbered
+title. Figure 1 (telescope_observation.gif) is a short animation in which a large telescope points at a star and
+one image comes out, with the star, the speckle noise and the planet pointed at. Figure 2 (adi_post.gif) is an
+animation in five parts, labelled (a) to (e) in the headings so that the text of the README can refer to them.
 
 1. The cube as recorded builds up, four of its 40 frames. Three speckles are followed with a square, they do not
    move, and the planet lies at a different place in each frame.
@@ -19,7 +19,7 @@ is an animation (GIF) in five parts, labelled (a) to (e) in the headings so that
    lines up through the cube.
 5. The frames of that cube come together into the post-processed frame, the mean of the 40 frames, shown flat.
 
-The same animation as in SpeckleNet-core, drawn for the light and the dark themes of GitHub.
+Both are drawn for the light and the dark themes of GitHub.
 
     python docs/make_adi_animation.py --theme dark
 """

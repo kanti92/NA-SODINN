@@ -14,7 +14,7 @@ The summary below walks through the training data, the model, the inference and 
 
 ## Summary
 
-- **THE TASK.** To directly image exoplanets, a large ground-based telescope is equipped with a coronagraph instrument to take images of a star. These images are called coronagraphic frames and, as observed in Fig. 1, are dominated by speckle noise, a pattern of starlight scattered by atmospheric and instrumental aberrations. Speckles have the same size and shape as a planet and can be many orders of magnitude brighter, preventing its detection.
+- **THE TASK.** To directly image exoplanets, a large ground-based telescope is equipped with a coronagraph instrument to take images of a star. These images are called coronagraphic frames and, as observed in Fig. 1, are dominated by speckle noise, a pattern of starlight scattered by atmospheric and instrumental aberrations. Speckles have the same size and shape as a planet and can be many orders of magnitude brighter, preventing the detection of the planet.
 
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/figures/telescope_observation_dark.gif">
@@ -23,7 +23,7 @@ The summary below walks through the training data, the model, the inference and 
 
   <p align="center"><sub><b>Figure 1</b> &nbsp;·&nbsp; <i>A telescope pointed at a star and one simulated image taken through its coronagraph, with the speckle noise and a planet</i></sub></p>
 
-  To help separate speckles from real planets, the star is not photographed just once. Instead, many coronagraphic frames of it are taken over one night, forming an image sequence, with an observing strategy called **angular differential imaging** (ADI, [Marois et al. 2006](https://doi.org/10.1086/500401)). With this strategy, the image sequence is recoded in such a way the speckles stay in the same place in every frame and only change in brightness, while a planet slowly moves around the star from one frame to the next (Fig. 2a). **In video terms, the speckles are an almost static background and the planet is the only moving object.** This difference is what makes the planet findable. But first, the speckle noise needs to be modeled and removed from each frame of the sequence. Many algorithms exist for this modeling and subtraction, including my own new deep-learning approach, [SpeckleNet](https://github.com/kanti92/SpeckleNet-core), still in development. However, the most widely used is principal component analysis (PCA). PCA builds a model of the speckles in each frame (Fig. 2b), and subtracting it removes most of the speckles while keeping part of the planet (Fig. 2c). The frames are then rotated so the planet lines up (Fig. 2d) and averaged into the post-processed frame (Fig. 2e). Some speckles still survive, since they change too quickly for the model to follow, and a more detailed model removes more of the planet too. The task is therefore to decide, in the post-processed frame, which bright spots are planets and which are surviving speckles.
+  To help separate speckles from real planets, the star is not photographed just once. Instead, many coronagraphic frames of it are taken over one night, forming an image sequence, with an observing strategy called **angular differential imaging** (ADI, [Marois et al. 2006](https://doi.org/10.1086/500401)). With this strategy, the image sequence is recorded in such a way that the speckles stay in the same place in every frame and only change in brightness, while a planet slowly moves around the star from one frame to the next (Fig. 2a). **In video terms, the speckles are an almost static background and the planet is the only moving object.** This difference is what makes the planet findable. But first, the speckle noise needs to be modeled and removed from each frame of the sequence. Many algorithms exist for this modeling and subtraction, including my own new deep-learning approach, [SpeckleNet](https://github.com/kanti92/SpeckleNet-core), still in development. However, the most widely used is principal component analysis (PCA). PCA builds a model of the speckles in each frame (Fig. 2b), and subtracting it removes most of the speckles while keeping part of the planet (Fig. 2c). The frames are then rotated so the planet lines up (Fig. 2d) and averaged into the post-processed frame (Fig. 2e). Some speckles still survive, since they change too quickly for the model to follow, and a more detailed model removes more of the planet too. The task is therefore to decide, in the post-processed frame, which bright spots are planets and which are surviving speckles.
 
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/figures/adi_post_dark.gif">
@@ -50,7 +50,7 @@ The summary below walks through the training data, the model, the inference and 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/model_training_dark.gif">
-  <img alt="The network drawn layer by layer with the activations of one training sample, input patch sequence, two ConvLSTM blocks with max-pooling, flatten, concatenation with the S/N curve, dense layer and sigmoid score compared with the label through the binary cross-entropy loss and backpropagation, from random weights to the trained model" src="docs/figures/model_training.gif">
+  <img alt="The network drawn layer by layer with the activations of one training sample, input patch sequence, two ConvLSTM blocks with max-pooling, flatten, concatenation with the S/N curve, dense layer and sigmoid confidence compared with the label through the binary cross-entropy loss and backpropagation, from random weights to the trained model" src="docs/figures/model_training.gif">
 </picture>
 
 <p align="center"><sub><b>Figure 4</b> &nbsp;·&nbsp; <i>Training, one sample through the network from random weights to the trained model (for the illustration, the confidence values after epoch 0 are schematic)</i></sub></p>
@@ -59,7 +59,7 @@ The summary below walks through the training data, the model, the inference and 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/inference_cube_dark.gif">
-  <img alt="Inference, each pixel of the post-processed frame passed through the trained model as a patch sequence and S/N curve, its score between 0 and 1 written at its place in the confidence map, pixel by pixel and annulus by annulus" src="docs/figures/inference_cube.gif">
+  <img alt="Inference, each pixel of the post-processed frame passed through the trained model as a patch sequence and S/N curve, its confidence between 0 and 1 written at its place in the confidence map, pixel by pixel and annulus by annulus" src="docs/figures/inference_cube.gif">
 </picture>
 
 <p align="center"><sub><b>Figure 5</b> &nbsp;·&nbsp; <i>Inference, the confidence map pixel by pixel</i></sub></p>
@@ -91,11 +91,11 @@ The summary below walks through the training data, the model, the inference and 
 
 ## Deep learning overview
 
-- **Problem.** Supervised detection of faint point sources in multi-channel image sequences with structured, non-Gaussian noise, framed as pixel-wise binary classification. Labels are created by injecting synthetic sources into the data to be analysed, so the model is trained on the noise of the very observation it is applied to.
+- **Problem.** Supervised detection of faint point sources in image sequences with structured, non-Gaussian noise, framed as pixel-wise binary classification. Labels are created by injecting synthetic sources into the data to be analysed, so the model is trained on the noise of the very observation it is applied to.
 - **Data.** Patch sequences along the PCA axis (one patch per number of principal components) and S/N curves, generated per annulus with multiprocessing. Train and validation sets are split before the augmentation (rotations, shifts, averages), so that no augmented sample shares its parents across the two sets. Classes are balanced, and the field is split into noise regimes with a normality-test analysis (PCA-pmaps).
-- **Model.** Two ConvLSTM blocks with spatial 3D dropout and 3D max-pooling, concatenated with the S/N curve, then a dense layer and a sigmoid output (about 380 000 parameters for 16 patches of 8 × 8 px). The same network is implemented in TensorFlow/Keras and in PyTorch, with matching parameter counts.
+- **Model.** Two ConvLSTM blocks with spatial 3D dropout and 3D max-pooling, concatenated with the S/N curve, then a dense layer and a sigmoid output (about 340 000 parameters for 15 patches of 8 × 8 px, k = 2, 4, …, 30 as in the quickstart). The same network is implemented in TensorFlow/Keras and in PyTorch, with matching parameter counts.
 - **Training.** Binary cross-entropy, Adam with exponential learning-rate decay, early stopping on the validation accuracy with the best weights restored, one model per noise regime, seeded runs.
-- **Evaluation.** Detection thresholds per annulus that maximise the F1-score in injection–recovery experiments, ROC curves per noise regime against SODINN and annular PCA, the ranking metrics of the Exoplanet Imaging Data Challenge, and completeness-based contrast curves.
+- **Evaluation.** Detection thresholds per annulus that maximise the F1-score in injection–recovery experiments, and completeness-based contrast curves. The ROC curves against SODINN and annular PCA and the ranking metrics of the Exoplanet Imaging Data Challenge are those of the papers.
 - **Engineering.** A pip-installable package, a pytest suite on synthetic data run by GitHub Actions on Python 3.10 and 3.11, a SLURM launcher for clusters, and a tutorial notebook on a public sequence.
 
 ## Quickstart
@@ -139,12 +139,12 @@ ns.run()
 | `nasodinn/utils.py` | FITS I/O, cropping, S/N, plotting helpers |
 | `launch_nasodinn.py` | SLURM launcher with the settings of the F150 reprocessing |
 | `tutorial/` | notebook and example data (a public sequence of the Exoplanet Imaging Data Challenge) |
-| `docs/` | [background](docs/background.md), [usage](docs/usage.md), the README figures and the script that makes them |
+| `docs/` | [background](docs/background.md), [usage](docs/usage.md), the README figures and the scripts that make them |
 | `tests/` | pytest suite (utilities, both trainers, input validation) run by the GitHub Actions workflow |
 
 ## Development
 
-The package has a test suite in `tests/` based on pytest. The tests run on small synthetic data (a random ADI cube with a Gaussian PSF and random patch sequences), so they take about one minute and need no data file. They cover the utilities (PSF fitting, normalization, residual cubes and annulus sampling, with the sequential and parallel paths compared), the two trainers (training, prediction ranges, saving and reloading of the models, the equivalence of the custom 3D pooling with PyTorch's, the parameter count of the PyTorch model against the Keras one) and the validation of the inputs of the `nasodinn` class.
+The package has a test suite in `tests/` based on pytest. The tests run on small synthetic data (a random ADI cube with a Gaussian PSF and random patch sequences), so they take less than a minute and need no data file. They cover the utilities (PSF fitting, normalization, residual cubes and annulus sampling, with the sequential and parallel paths compared), the two trainers (training, prediction ranges, saving and reloading of the models, the equivalence of the custom 3D pooling with PyTorch's, the parameter count of the PyTorch model against the Keras one) and the validation of the inputs of the `nasodinn` class.
 
 ```bash
 pip install -e .[pytorch,dev]
@@ -152,7 +152,7 @@ ruff check .      # linter (syntax errors, undefined names, unused imports)
 pytest -q         # test suite
 ```
 
-The same two commands run in GitHub Actions ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) on Python 3.10 and 3.11 for every push to `main` and every pull request, so a contribution is checked before it is reviewed. On macOS, TensorFlow and PyTorch load two copies of the OpenMP runtime and cannot be imported in the same process, so the trainer tests are run there in two separate pytest invocations (`pytest tests/test_trainer_tf.py` and `pytest tests/test_trainer_torch.py`).
+The same two commands run in GitHub Actions ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) on Python 3.10 and 3.11 for every push to `main` and every pull request, so a contribution is checked before it is reviewed. On some macOS setups, TensorFlow and PyTorch load two copies of the OpenMP runtime and fail when imported in the same process. If that happens, run the trainer tests in two separate pytest invocations (`pytest tests/test_trainer_tf.py` and `pytest tests/test_trainer_torch.py`).
 
 ## Citation
 If you use NA-SODINN, please cite both papers:

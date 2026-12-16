@@ -1,4 +1,4 @@
-"""Figures 7 and 8 of the README, the published results in the card style of Figs. 2 to 6.
+"""Figures 7 and 8 of the README, the published results in the card style of Figs. 1 to 6.
 
 The two paper figures (results_2023.png, detection_maps_2026.png) are drawn on white. Each pixel is split into a
 foreground colour and an opacity over white ("colour to alpha"), the near-black foreground (text, axes) is given the

@@ -1,12 +1,13 @@
 #! /usr/bin/env python
 
-__author__ = "Carles Cantero Mitjans"
-
 """
     Shared fixtures: a small synthetic ADI cube with its Gaussian PSF, and synthetic
     patch sequences for the trainers. Everything is random with a fixed seed, so the
     tests are fast and reproducible and do not need any data file.
 """
+
+__author__ = "Carles Cantero Mitjans"
+
 
 import numpy as np
 import pytest

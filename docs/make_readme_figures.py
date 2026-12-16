@@ -4,21 +4,21 @@ Imaging Data Challenge (sph2, SPHERE/IRDIS, no companion injected by the challen
 a small field, with three fake planets injected at known positions, for the light and the dark
 themes of GitHub.
 
-    --part regimes     Figure 1, the noise regimes (PCA-pmap and rejection rate per annulus).
-    --part data        Figure 2, the training sets of all regimes built side by side, C+ and C- samples.
-    --part training    The network, drawn as a CNN diagram, with one training sample through it, regime by regime,
-                       from random weights to the best epoch.
-    --part inference   Figure 4, every pixel scored by the model of its regime, pixel by pixel.
-    --part thresholds  Figure 5, one F1 threshold per annulus and the detection map. For the
-                       illustration, the threshold of one annulus is raised by hand (THR_OVERRIDE)
-                       so that the bright false positive of this run is removed.
+    --part training    Figure 4 (model_training.gif), the network drawn as a CNN diagram, with one training
+                       sample through it, from random weights to the trained model.
+    --part inference   Figure 5 (inference_cube.gif), every pixel scored by the model of its regime.
+    --part thresholds  Figure 6 (thresholds_f1.gif), one F1 threshold per annulus and the detection map. For
+                       the illustration, the thresholds of a few annuli are raised by hand (THR_OVERRIDE)
+                       so that the false positives of this small run are removed.
+    --part regimes     the noise regimes (PCA-pmap and rejection rate per annulus), not in the README.
+    --part data        the training sets of all regimes side by side, not in the README.
 
-All parts read a cache written by the run (``--cache``, a torch file with the processed cube,
+All parts read a cache written by make_readme_cache.py (``--cache``, a torch file with the processed cube,
 the planets, the PCA-pmap, the regimes, the training samples and history, the weights after
 every epoch, the inference samples, the confidence map, the F1 curves and the thresholds).
 The data part also computes one demo injection per regime, kept next to the cache.
 
-    python docs/make_readme_figures.py --part regimes --cache cache_sph2.pt --theme dark
+    python docs/make_readme_figures.py --part training --cache cache_sph2.pt --theme dark
 """
 
 __author__ = 'Carles Cantero'
@@ -46,7 +46,7 @@ sys.path.insert(0, str(REPO))
 PCS = np.arange(1, 17)                  # principal components of the patch sequences
 SHOWN = (1, 3, 5, 7, 9, 11, 13, 16)     # components whose patch is drawn
 SEED = 0
-# Thresholds raised by hand for the illustration of Figure 5 (annulus in lambda/D: threshold), so
+# Thresholds raised by hand for the illustration of Figure 6 (annulus in lambda/D: threshold), so
 # that the false positives of this small demonstration run are removed (one bright, next to the
 # planet at 3 lambda/D across the annuli at 4 and 5 lambda/D, scores 0.91 to 0.99, and one faint
 # pixel at 2 lambda/D, score 0.086)
@@ -260,7 +260,7 @@ class Field:
             ax.add_patch(Circle((x - self.lo, y - self.lo), 1.4 * self.fwhm, fill=False, lw=lw, ec=colour))
 
 
-# ----------------------------------------------------------------------------- Figure 1, regimes
+# ----------------------------------------------------------------------------- regimes (not in the README)
 def regimes_anim(cache_path, out):
     cache = load_cache(cache_path)
     fwhm, regs, minsep, alpha = cache['fwhm'], cache['regimes'], cache['minsep'], cache['alpha']
@@ -330,7 +330,7 @@ def regimes_anim(cache_path, out):
     save_gif(frames, durations, out)
 
 
-# ----------------------------------------------------------------------------- Figure 2, data
+# ----------------------------------------------------------------------------- data (not in the README)
 NDEMO = 8   # samples of each class drawn per regime
 
 
@@ -539,7 +539,7 @@ def data_anim(cache_path, out):
     save_gif(frames, durations, out)
 
 
-# ----------------------------------------------------------------------------- Figure 3, training
+# ----------------------------------------------------------------------------- Figure 4, training
 def make_model(reg, weights=None):
     """The PyTorch network of a regime, with the given weights (random ones, seeded, if None)."""
     import torch
@@ -787,7 +787,7 @@ def training_anim(cache_path, out):
     save_gif(frames, durations, out)
 
 
-# ----------------------------------------------------------------------------- Figure 4, inference
+# ----------------------------------------------------------------------------- Figures 5 and 6, inference and thresholds
 def inference_anim(cache_path, out, part='inference'):
     cache = load_cache(cache_path)
     fwhm = cache['fwhm']
@@ -987,7 +987,8 @@ def main():
     ap.add_argument('--out', default=None)
     args = ap.parse_args()
     P = dict(THEMES[args.theme])
-    out = args.out or str(FIGURES / (args.part + ('_dark' if args.theme == 'dark' else '') + '.gif'))
+    stem = dict(training='model_training', inference='inference_cube', thresholds='thresholds_f1').get(args.part, args.part)
+    out = args.out or str(FIGURES / (stem + ('_dark' if args.theme == 'dark' else '') + '.gif'))
     dict(regimes=regimes_anim, data=data_anim, training=training_anim, inference=inference_anim,
          thresholds=thresholds_anim)[args.part](args.cache, out)
 
