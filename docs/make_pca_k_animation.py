@@ -5,14 +5,15 @@ differences that bring out how a faint planet and the speckles respond to the nu
 The planet is fainter and closer to the star, and the sky turns less, so that a model with many components
 starts to take the planet too. The speckles change slowly during the night, as a mix of a few aberration
 patterns that drift, so that every new component removes a little more of them. The sequence is processed by
-PCA with k = 1 to 16 principal components, and every residual cube is rotated back and averaged into one
+PCA with k = 1 to 30 principal components (NA-SODINN uses 1 to 16, the figure goes further so that the
+planet is seen to fade), and every residual cube is rotated back and averaged into one
 post-processed frame. The animation goes through k one value at a time, on a card with three parts, labelled
 (a) to (c) so that the text of the README can refer to them.
 
 (a) The post-processed frame for the current k. The planet is marked with a circle and two speckles, the
     brightest of the S/N map for k = 1, with squares.
-(b) A small patch centred on the planet and on each speckle, one per value of k, filled in as k grows. These
-    are the patch sequences that NA-SODINN classifies.
+(b) A small patch centred on the planet and on each speckle, one every two values of k, filled in as k grows.
+    These are the kind of patch sequences that NA-SODINN classifies.
 (c) The signal-to-noise ratio of the planet and of the speckles, the highest value of the S/N map in a box of
     3 x 3 pixels around each. The S/N of the planet first rises, as the speckles around it are removed, and
     then falls, as the model starts to take the planet too. The S/N of the speckles mostly falls.
@@ -36,7 +37,8 @@ from PIL import Image  # noqa: E402
 
 import make_adi_animation as adi  # noqa: E402
 
-K_MAX = 16  # the numbers of principal components, 1 to K_MAX, as in NA-SODINN
+K_MAX = 30  # the numbers of principal components, 1 to K_MAX
+PATCH_EVERY = 2  # one patch every PATCH_EVERY values of k in part (b)
 N_FRAMES, ROTATION = 40, 45.0  # exposures and total rotation of the sky (degrees)
 RADIUS, PLANET = 40.0, 3e-5  # planet: separation (pixels) and brightness, about a third of the planet of Fig. 2
 DRIFT, MODES, DECAY, CHANGING = 0.25, 10, 0.5, 0.03  # slowly drifting aberrations (rms, patterns, fall-off of
@@ -44,7 +46,7 @@ DRIFT, MODES, DECAY, CHANGING = 0.25, 10, 0.5, 0.03  # slowly drifting aberratio
 SEED = 5
 SPECKLES = ((-28.5, -39.5), (10.5, 24.5))  # (x, y) offsets from the star of two speckles, bright in the S/N map for k = 1
 PATCH = 7  # half width of the patches in pixels
-STEP_MS, FIRST_MS, HOLD_MS = 700, 1600, 5000  # duration of one value of k, of the first picture and of the last one
+STEP_MS, FIRST_MS, HOLD_MS = 450, 1600, 5000  # duration of one value of k, of the first picture and of the last one
 DPI = 118
 T = adi.T
 
@@ -139,7 +141,7 @@ def main(out):
     heading(0.52, "(b) Patches along k")
     heading(0.865, "(c) S/N along k")
     caption(0.17, "the same observation, processed\nwith more and more components")
-    caption(0.52, "one patch per value of k, the samples\nthat NA-SODINN classifies")
+    caption(0.52, "one patch every two values of k,\nthe kind of sample NA-SODINN classifies")
     caption(0.865, "the planet rises and then falls,\nthe speckles fade")
 
     frame_ax = fig.add_axes((0.085, 0.2, 0.17, 0.17 * width / height))
@@ -161,7 +163,8 @@ def main(out):
 
     rows = len(targets)
     left, right, top, gap = 0.335, 0.705, 0.7, 0.012
-    size = (right - left - (K_MAX - 1) * gap / 3) / K_MAX
+    patch_ks = np.arange(1, K_MAX + 1, PATCH_EVERY)  # the values of k that get a patch
+    size = (right - left - (len(patch_ks) - 1) * gap / 3) / len(patch_ks)
     tall = size * width / height
     cells = []
     for i in range(rows):
@@ -169,8 +172,8 @@ def main(out):
         bottom = top - (i + 1) * tall - i * 0.05
         fig.text(left - 0.008, bottom + tall / 2, names[i], fontsize=12, ha="right", va="center",
                  color=adi.RED if i == 0 else T["mark"], fontweight="bold")
-        for k in range(K_MAX):
-            ax = fig.add_axes((left + k * (size + gap / 3), bottom, size, tall))
+        for j, k in enumerate(patch_ks - 1):
+            ax = fig.add_axes((left + j * (size + gap / 3), bottom, size, tall))
             ax.set_xticks([])
             ax.set_yticks([])
             ax.set_facecolor(T["card"])
@@ -180,16 +183,17 @@ def main(out):
             image = ax.imshow(patches[i, k], cmap="inferno", vmin=-peak, vmax=peak, origin="lower",
                               interpolation="nearest", visible=False)
             row.append(image)
-            if i == rows - 1 and (k + 1) in (1, 4, 8, 12, 16):
-                fig.text(left + k * (size + gap / 3) + size / 2, bottom - 0.012, f"k = {k + 1}", fontsize=10.5,
+            if i == rows - 1 and j % 4 == 0 or i == rows - 1 and j == len(patch_ks) - 1:
+                fig.text(left + j * (size + gap / 3) + size / 2, bottom - 0.012, f"k = {k + 1}", fontsize=10.5,
                          ha="center", va="top", color=T["sub"])
         cells.append(row)
 
     plot = fig.add_axes((0.765, 0.27, 0.205, 0.41))
     plot.set_facecolor(T["card"])
     plot.set_xlim(0.5, K_MAX + 0.5)
-    plot.set_ylim(0, curves.max() * 1.12)
-    plot.set_xticks([1, 4, 8, 12, 16])
+    plot.set_ylim(min(0.0, curves.min() * 1.3), curves.max() * 1.12)
+    plot.axhline(0, color=T["dash"], lw=0.8, ls="--", zorder=0)
+    plot.set_xticks([1, 10, 20, 30])
     plot.set_xlabel("k", color=T["sub"], fontsize=12)
     plot.set_ylabel("S/N", color=T["sub"], fontsize=12)
     plot.tick_params(colors=T["sub"], labelsize=10.5)
@@ -210,8 +214,8 @@ def main(out):
         shown.set_clim(-scale, scale)
         label.set_text(f"k = {k}")
         for i in range(rows):
-            for j in range(K_MAX):
-                cells[i][j].set_visible(j < k)
+            for j, patch_k in enumerate(patch_ks):
+                cells[i][j].set_visible(patch_k <= k)
             lines[i].set_data(ks[:k], curves[i, :k])
             dots[i].set_data(ks[k - 1:k], curves[i, k - 1:k])
         fig.canvas.draw()
@@ -231,4 +235,4 @@ if __name__ == "__main__":
     args = ap.parse_args()
     T.update(adi.THEMES[args.theme])
     dark = "_dark" if args.theme == "dark" else ""
-    main(Path(__file__).parent / "figures" / f"pca_k{dark}.gif")
+    main(Path(__file__).parent / "figures" / f"pca_k_snr{dark}.gif")
