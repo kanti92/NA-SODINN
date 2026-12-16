@@ -20,6 +20,7 @@ post-processed frame. The animation goes through k one value at a time, on a car
 
 Once k has gone through, the sequences of part (b) are sorted into the training set, the planet, a fake planet
 injected into the cube, in the class C+ (label 1) and the speckles, pixels of the noise, in the class C- (label 0).
+Every sample is the patch sequence together with the S/N curve of its pixel, drawn next to its stack.
 
     python docs/make_pca_k_animation.py --theme dark
 """
@@ -165,6 +166,7 @@ def main(out):
                           color=T["title"])
 
     rows = len(targets)
+    ks = np.arange(1, K_MAX + 1)
     left, right, top, gap = 0.335, 0.705, 0.7, 0.012
     patch_ks = np.arange(1, K_MAX + 1, PATCH_EVERY)  # the values of k that get a patch
     size = (right - left - (len(patch_ks) - 1) * gap / 3) / len(patch_ks)
@@ -193,19 +195,20 @@ def main(out):
 
     # the training set, the sequences of part (b) sorted into the two classes, shown once k has gone through
     stack_ks = [patch_ks[j] - 1 for j in np.linspace(0, len(patch_ks) - 1, 4).round().astype(int)]
-    set_title = fig.text(0.52, 0.325, "training set", fontsize=12.5, fontweight="bold", ha="center", va="bottom",
-                         color=T["title"])
-    classes = [("C+", "label 1", adi.RED, [0], "+ many more\nfake planets", 0.375),
-               ("C\u2212", "label 0", T["mark"], [1, 2], "+ many more\nnoise pixels", 0.565)]
+    set_title = fig.text(0.52, 0.325, "training set, each sample is a patch sequence and its S/N curve", fontsize=12,
+                         fontweight="bold", ha="center", va="bottom", color=T["title"])
+    classes = [("C+", "label 1", adi.RED, [0], "+ many more fake planets", 0.40),
+               ("C\u2212", "label 0", T["mark"], [1, 2], "+ many more noise pixels", 0.56)]
     shown_set = [[set_title]]
-    base = 0.215  # bottom of the stacks
+    base, step, spark = 0.215, 0.075, 0.034  # bottom of the stacks, from one sample to the next, width of a curve
+    low, high = curves.min(), curves.max()
     for tag, lab, colour, members, more, x0 in classes:
         group = [fig.text(x0 - 0.006, base + 0.055, tag, fontsize=14, fontweight="bold", ha="right", va="center",
                           color=colour),
                  fig.text(x0 - 0.006, base + 0.02, lab, fontsize=10.5, ha="right", va="center", color=T["sub"])]
         for m, i in enumerate(members):
             for d, k in enumerate(stack_ks):  # a stack of patches, the first value of k in front
-                ax = fig.add_axes((x0 + m * 0.038 + (3 - d) * 0.004, base + (3 - d) * 0.008, size, tall),
+                ax = fig.add_axes((x0 + m * step + (3 - d) * 0.004, base + (3 - d) * 0.008, size, tall),
                                   zorder=10 - d)
                 ax.set_xticks([])
                 ax.set_yticks([])
@@ -216,8 +219,19 @@ def main(out):
                 ax.imshow(patches[i, k], cmap="inferno", vmin=-peak, vmax=peak, origin="lower",
                           interpolation="nearest")
                 group.append(ax)
-        group.append(fig.text(x0 + len(members) * 0.038 + 0.008, base + 0.04, more, fontsize=10.5, ha="left",
-                              va="center", color=T["sub"], linespacing=1.2))
+            curve = fig.add_axes((x0 + m * step + size + 0.016, base + 0.004, spark, tall + 0.02))
+            curve.plot(ks, curves[i], color=colour, lw=1.4)
+            curve.set_ylim(low - 0.3, high + 0.3)
+            curve.set_xticks([])
+            curve.set_yticks([])
+            curve.set_facecolor(T["card"])
+            for name, side in curve.spines.items():
+                side.set_visible(name in ("left", "bottom"))
+                side.set_color(T["line"])
+            group.append(curve)
+        width_group = len(members) * step - 0.008
+        group.append(fig.text(x0 + width_group / 2, base - 0.02, more, fontsize=10.5, ha="center", va="top",
+                              color=T["sub"]))
         shown_set.append(group)
 
     plot = fig.add_axes((0.765, 0.27, 0.205, 0.41))
@@ -232,7 +246,6 @@ def main(out):
     for name, side in plot.spines.items():
         side.set_visible(name in ("left", "bottom"))
         side.set_color(T["line"])
-    ks = np.arange(1, K_MAX + 1)
     lines, dots = [], []
     for i, colour in enumerate(colours):
         lines.append(plot.plot([], [], color=colour, lw=2.6 if i == 0 else 1.8, ls="-" if i < 2 else "--")[0])
@@ -270,4 +283,4 @@ if __name__ == "__main__":
     args = ap.parse_args()
     T.update(adi.THEMES[args.theme])
     dark = "_dark" if args.theme == "dark" else ""
-    main(Path(__file__).parent / "figures" / f"pca_k_classes{dark}.gif")
+    main(Path(__file__).parent / "figures" / f"pca_k_samples{dark}.gif")
