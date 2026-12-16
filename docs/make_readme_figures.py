@@ -843,18 +843,43 @@ def inference_anim(cache_path, out, part='inference'):
             a.plot([value], [1.6], marker='v', ms=7, color=P['text'], clip_on=False)
         a.set_xlim(0, 1), a.set_ylim(0, 1)
 
+    def hdr(fig, s):
+        """The header of a picture. For the inference figure, the numbered title of the card on the left,
+        as in Figs. 2 to 4, and the state on the right."""
+        if part != 'inference':
+            return header(fig, s)
+        fig._state = s
+
+    def finish(fig):
+        """For the inference figure, all texts at the sizes of Figs. 2 to 4, drawn 15.6 inches wide, and its
+        numbered title."""
+        if part != 'inference':
+            return
+        scale = W / 15.6
+        for t in fig.findobj(matplotlib.text.Text):
+            t.set_fontsize(t.get_fontsize() * 0.85)
+        badge = fig.add_axes((0, 0, 1, 1), zorder=3)
+        badge.set_xlim(0, W), badge.set_ylim(0, H), badge.set_aspect('equal'), badge.axis('off')
+        badge.add_patch(Circle((0.5 * scale, H - 0.5 * scale), 0.16 * scale, color='#1f6feb'))
+        badge.text(0.5 * scale, H - 0.5 * scale, '5', fontsize=17 * scale, fontweight='bold', ha='center',
+                   va='center', color='white')
+        badge.text(0.79 * scale, H - 0.5 * scale, 'Inference', fontsize=21 * scale, fontweight='bold', ha='left',
+                   va='center', color=P['text'])
+        text(fig, W - 0.45, H - 0.5 * scale, fig._state, ha='right', va='center', fontsize=11, fontweight='bold',
+             color=P['accent_text'])
+
     def picture(phase, k, m=0, end=False):
         """phase 0, the first m pixels of annulus k scored; phase 1, the threshold of annulus k."""
         fig = new_fig(W, H)
         card(fig, 0.15, 0.15, W - 0.15, H - 0.15)
         sep, r = anns[k][0], anns[k][1]
-        ec = P['spk'] if is_speckle(cache, cache['regimes'][r]) else P['bck']
+        ec = P['accent_text'] if part == 'inference' else (P['spk'] if is_speckle(cache, cache['regimes'][r]) else P['bck'])
         if end and phase == 1:
             header(fig, 'detection map, the {} injected planets circled'.format(len(cache['truth'])))
         elif end:
-            header(fig, 'confidence map, every pixel scored')
+            hdr(fig, 'confidence map, every pixel scored')
         elif phase == 0:
-            header(fig, 'scoring pixel by pixel, annulus {} λ/D, model of regime {} of {}'.format(sep, r + 1, nreg))
+            hdr(fig, 'scoring pixel by pixel, annulus {} λ/D'.format(sep))
         else:
             header(fig, 'thresholding, annulus {} λ/D'.format(sep))
         ty = y0 + side + 0.45
@@ -883,7 +908,7 @@ def inference_anim(cache_path, out, part='inference'):
             arrow(fig, 5.6, y0 + 1.4, 6.0, y0 + 1.4, P['accent_text'])
             rbox(fig, 6.05, y0 + 0.95, 7.15, y0 + 1.85, ec)
             text(fig, 6.6, y0 + 1.53, 'trained', ha='center', va='center', fontsize=10.5, fontweight='bold')
-            text(fig, 6.6, y0 + 1.27, 'model {}'.format(r + 1), ha='center', va='center', fontsize=10.5,
+            text(fig, 6.6, y0 + 1.27, 'model', ha='center', va='center', fontsize=10.5,
                  fontweight='bold')
             arrow(fig, 7.2, y0 + 1.4, 7.55, y0 + 1.4, P['accent_text'])
             cc = P['pos'] if sc >= 0.5 else P['neg']
@@ -927,6 +952,7 @@ def inference_anim(cache_path, out, part='inference'):
             else:
                 ring(a, sep, P['neg'])
             title(fig, xr + side / 2, ty, '(c) Detection map', 'pixels above the threshold of their annulus')
+        finish(fig)
         return to_image(fig)
 
     frames, durations = [], []

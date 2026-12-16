@@ -55,16 +55,16 @@ The summary below walks through the training data, the model, the inference and 
 
 <p align="center"><sub><b>Figure 4</b> &nbsp;·&nbsp; <i>Training, one sample through the network from random weights to the trained model (for the illustration, the confidence values after epoch 0 are schematic)</i></sub></p>
 
-- **INFERENCE.** At inference, the model of each noise regime scores every pixel of its annuli from the patch sequence and S/N curve centred on it, a sliding-window classification that gives a dense, per-pixel confidence map (Fig. 5). Figs. 4 to 6 come from one small demonstration run on a public sequence of the Exoplanet Imaging Data Challenge that holds no companion, cropped to a small field to keep the run short, in which three fake planets were injected at known positions, circled at the end of Fig. 6.
+- **INFERENCE.** Once NA-SODINN is trained, it is applied to the same ADI cube it was trained on. The whole process, building the training set by injecting fake planets, training the network and running inference, happens on a single observation, with no need for a large archive of other data. The network scans the post-processed frame pixel by pixel. For every pixel it builds the same input as in training, the sequence of patches along k and the S/N curve centred on it, and returns its confidence, between 0 and 1. Writing each confidence at its pixel turns the post-processed frame into a confidence map, where a planet stands out as a bright spot and the speckles stay dark (Fig. 5).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/inference_dark.gif">
-  <img alt="Inference, each pixel of the post-processed frame passed through the trained model of its noise regime as a patch sequence and S/N curve, its score between 0 and 1 written at its place in the confidence map, pixel by pixel and annulus by annulus" src="docs/figures/inference.gif">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/inference_cube_dark.gif">
+  <img alt="Inference, each pixel of the post-processed frame passed through the trained model as a patch sequence and S/N curve, its score between 0 and 1 written at its place in the confidence map, pixel by pixel and annulus by annulus" src="docs/figures/inference_cube.gif">
 </picture>
 
-<p align="center"><sub><b>Figure 5</b> &nbsp;·&nbsp; <i>Inference per noise regime, the confidence map pixel by pixel</i></sub></p>
+<p align="center"><sub><b>Figure 5</b> &nbsp;·&nbsp; <i>Inference, the confidence map pixel by pixel</i></sub></p>
 
-- **THRESHOLD CALIBRATION.** The scores are not calibrated probabilities, so a single threshold such as 0.5 is not a reliable detection rule. One threshold per annulus is chosen by injection–recovery experiments, as the threshold that maximises the F1-score, and applying these thresholds turns the confidence map into a binary detection map (Fig. 6).
+- **THRESHOLD CALIBRATION.** The scores are not calibrated probabilities, so a single threshold such as 0.5 is not a reliable detection rule. One threshold per annulus is chosen by injection–recovery experiments, as the threshold that maximises the F1-score, and applying these thresholds turns the confidence map into a binary detection map (Fig. 6). In this demonstration, three fake planets were injected into the cube at known positions, and they are circled at the end of Fig. 6.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/thresholds_dark.gif">
