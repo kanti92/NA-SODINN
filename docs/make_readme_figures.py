@@ -700,16 +700,18 @@ def training_anim(cache_path, out):
             g.add_patch(Circle((ox, oy), 0.34, fc=P['card'], ec=c, lw=2.2, zorder=8))
             g.text(ox, oy + 0.04, '{:.2f}'.format(sc), ha='center', va='center', fontsize=14, fontweight='bold',
                    color=c, zorder=9)
-            label(ox, 'Output', 'sigmoid')
+            label(ox, 'Output', 'confidence ŷ')
             g.text(9.25, oy, 'vs', ha='center', va='center', fontsize=12, color=P['sub'])
             rbox(fig, 9.5, oy - 0.38, 10.15, oy + 0.38, col)
             text(fig, 9.82, oy + 0.08, str(lab), ha='center', va='center', fontsize=17, fontweight='bold', color=col)
-            text(fig, 9.82, oy - 0.24, 'label', ha='center', va='center', fontsize=9, color=P['sub'])
+            text(fig, 9.82, oy - 0.24, 'label y', ha='center', va='center', fontsize=9, color=P['sub'])
             loss = abs(-np.log(max(sc if lab == 1 else 1 - sc, 1e-7)))
             rbox(fig, 10.5, oy - 0.38, 11.55, oy + 0.38, P['border'])
             text(fig, 11.02, oy + 0.08, '{:.3f}'.format(loss), ha='center', va='center', fontsize=15,
                  fontweight='bold')
             text(fig, 11.02, oy - 0.24, 'BCE loss', ha='center', va='center', fontsize=9, color=P['sub'])
+            text(fig, 9.95, oy - 0.62, 'L = −y ln ŷ − (1 − y) ln(1 − ŷ)', ha='center', va='top', fontsize=9.5,
+                 color=P['sub'])
             arrow(fig, 10.2, oy, 10.45, oy, P['sub'])
         if reveal >= 9:
             yb = y0 - 0.85
