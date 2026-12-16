@@ -18,6 +18,9 @@ post-processed frame. The animation goes through k one value at a time, on a car
     3 x 3 pixels around each. The S/N of the planet first rises, as the speckles around it are removed, and
     then falls, as the model starts to take the planet too. The S/N of the speckles mostly falls.
 
+Once k has gone through, the sequences of part (b) are sorted into the training set, the planet, a fake planet
+injected into the cube, in the class C+ (label 1) and the speckles, pixels of the noise, in the class C- (label 0).
+
     python docs/make_pca_k_animation.py --theme dark
 """
 
@@ -105,7 +108,7 @@ def main(out):
     y, x = np.mgrid[:n, :n] - n / 2 + 0.5
     targets = [planet] + [np.array(s, float) for s in SPECKLES]  # offsets from the star
     colours = [adi.RED] + [T["mark"]] * len(SPECKLES)
-    names = ["planet", "speckle 1", "speckle 2"]
+    names = ["fake planet", "speckle 1", "speckle 2"]
 
     centre = [(int(round(n / 2 - 0.5 + at[1])), int(round(n / 2 - 0.5 + at[0]))) for at in targets]
     snr = [adi.snr_map(f) for f in finals]
@@ -141,7 +144,7 @@ def main(out):
     heading(0.52, "(b) Patches along k")
     heading(0.865, "(c) S/N along k")
     caption(0.17, "the same observation, processed\nwith more and more components")
-    caption(0.52, "one patch every two values of k,\nthe kind of sample NA-SODINN classifies")
+    caption(0.52, "one patch every two values of k, each sequence\nis one training sample of its class")
     caption(0.865, "the planet rises and then falls,\nthe speckles fade")
 
     frame_ax = fig.add_axes((0.085, 0.2, 0.17, 0.17 * width / height))
@@ -170,7 +173,7 @@ def main(out):
     for i in range(rows):
         row = []
         bottom = top - (i + 1) * tall - i * 0.05
-        fig.text(left - 0.008, bottom + tall / 2, names[i], fontsize=12, ha="right", va="center",
+        fig.text(left - 0.008, bottom + tall / 2, names[i], fontsize=11.5, ha="right", va="center",
                  color=adi.RED if i == 0 else T["mark"], fontweight="bold")
         for j, k in enumerate(patch_ks - 1):
             ax = fig.add_axes((left + j * (size + gap / 3), bottom, size, tall))
@@ -187,6 +190,35 @@ def main(out):
                 fig.text(left + j * (size + gap / 3) + size / 2, bottom - 0.012, f"k = {k + 1}", fontsize=10.5,
                          ha="center", va="top", color=T["sub"])
         cells.append(row)
+
+    # the training set, the sequences of part (b) sorted into the two classes, shown once k has gone through
+    stack_ks = [patch_ks[j] - 1 for j in np.linspace(0, len(patch_ks) - 1, 4).round().astype(int)]
+    set_title = fig.text(0.52, 0.325, "training set", fontsize=12.5, fontweight="bold", ha="center", va="bottom",
+                         color=T["title"])
+    classes = [("C+", "label 1", adi.RED, [0], "+ many more\nfake planets", 0.375),
+               ("C\u2212", "label 0", T["mark"], [1, 2], "+ many more\nnoise pixels", 0.565)]
+    shown_set = [[set_title]]
+    base = 0.215  # bottom of the stacks
+    for tag, lab, colour, members, more, x0 in classes:
+        group = [fig.text(x0 - 0.006, base + 0.055, tag, fontsize=14, fontweight="bold", ha="right", va="center",
+                          color=colour),
+                 fig.text(x0 - 0.006, base + 0.02, lab, fontsize=10.5, ha="right", va="center", color=T["sub"])]
+        for m, i in enumerate(members):
+            for d, k in enumerate(stack_ks):  # a stack of patches, the first value of k in front
+                ax = fig.add_axes((x0 + m * 0.038 + (3 - d) * 0.004, base + (3 - d) * 0.008, size, tall),
+                                  zorder=10 - d)
+                ax.set_xticks([])
+                ax.set_yticks([])
+                for side in ax.spines.values():
+                    side.set_color(colour)
+                    side.set_linewidth(1.2)
+                peak = np.abs(patches[i, k]).max()
+                ax.imshow(patches[i, k], cmap="inferno", vmin=-peak, vmax=peak, origin="lower",
+                          interpolation="nearest")
+                group.append(ax)
+        group.append(fig.text(x0 + len(members) * 0.038 + 0.008, base + 0.04, more, fontsize=10.5, ha="left",
+                              va="center", color=T["sub"], linespacing=1.2))
+        shown_set.append(group)
 
     plot = fig.add_axes((0.765, 0.27, 0.205, 0.41))
     plot.set_facecolor(T["card"])
@@ -208,7 +240,10 @@ def main(out):
     plot.legend(lines, names, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=3, frameon=False, fontsize=10.5,
                 labelcolor=T["text"], handlelength=1.8, columnspacing=1.0)
 
-    def picture(k):
+    def picture(k, classes_shown=0):
+        for g, group in enumerate(shown_set):
+            for item in group:
+                item.set_visible(classes_shown > 0 and g <= classes_shown)
         shown.set_data(finals[k - 1][cut, cut])
         scale = np.percentile(np.abs(finals[k - 1][cut, cut][outside]), 99.8)  # the scale of every frame
         shown.set_clim(-scale, scale)
@@ -221,8 +256,8 @@ def main(out):
         fig.canvas.draw()
         return Image.fromarray(np.asarray(fig.canvas.buffer_rgba())[..., :3])
 
-    pictures = [picture(k) for k in range(1, K_MAX + 1)]
-    durations = [FIRST_MS] + [STEP_MS] * (K_MAX - 2) + [HOLD_MS]
+    pictures = [picture(k) for k in range(1, K_MAX + 1)] + [picture(K_MAX, 1), picture(K_MAX, 2)]
+    durations = [FIRST_MS] + [STEP_MS] * (K_MAX - 2) + [2000, 1800, HOLD_MS]
     palette = pictures[-1].quantize(colors=255, method=Image.Quantize.MEDIANCUT)
     pictures = [p.quantize(palette=palette, dither=Image.Dither.NONE) for p in pictures]
     pictures[0].save(out, save_all=True, append_images=pictures[1:], duration=durations, optimize=True)
@@ -235,4 +270,4 @@ if __name__ == "__main__":
     args = ap.parse_args()
     T.update(adi.THEMES[args.theme])
     dark = "_dark" if args.theme == "dark" else ""
-    main(Path(__file__).parent / "figures" / f"pca_k_snr{dark}.gif")
+    main(Path(__file__).parent / "figures" / f"pca_k_classes{dark}.gif")
