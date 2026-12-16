@@ -5,8 +5,8 @@ A small simulation, meant as an illustration, of a sequence of 40 exposures at o
 speckle field comes from static aberrations of the optics, plus a small part that changes from one exposure to
 the next, behind a perfect coronagraph, and a faint planet rotates around the star with the sky. The frames are
 drawn as sheets seen at an angle and stacked in time, as in ``make_adi_sdi_figure.py``. There are two figures,
-on cards as in the README figures of SpeckleNet. The first, 1 Data, is a still image (PNG) of one exposure of the
-sequence with the star, the speckle noise and the planet pointed at. The second, 2 Angular differential imaging,
+on cards as in the README figures of SpeckleNet. The first, 1 Data, is a still image (PNG) of one image of the star
+with the star, the speckle noise and the planet pointed at. The second, 2 Angular differential imaging,
 is an animation (GIF) in six parts, labelled (a) to (f) in the headings so that the text of the README can refer to them.
 
 1. The cube as recorded builds up, four of its 40 frames. Three speckles are followed with a square, they do not
@@ -352,32 +352,27 @@ def main(out, data_out):
         return Image.fromarray(np.asarray(fig.canvas.buffer_rgba())[..., :3].copy())
 
     def data_row():
-        """The first row, still, one exposure seen from the front with the other exposures of the night behind it,
-        and pointers to the star, the speckle noise and the planet."""
+        """The first figure, still, one image of the star seen from the front, with pointers to the star, the speckle
+        noise and the planet. The sequence of exposures comes only with ADI, in the second figure."""
         card_title(top, 405, "1", "Data")
-        top.text(-180, 368, f"a sequence of {N_FRAMES} exposures of one star over one night", fontsize=13.5, ha="left",
+        top.text(-180, 368, "one image of a star taken through a coronagraph", fontsize=13.5, ha="left",
                  va="center", color=T["sub"])
         x0, y, size = 560.0, 170.0, 1.5
         look = dict(cmap="inferno", vmin=0, vmax=bright**0.5)
-        for depth, k in reversed(list(enumerate(SHOWN[1:], 1))):
-            lay(np.sqrt(np.clip(frames[k][cut, cut], 0, None)), (y + depth * 14) / GAP, x0 + depth * 20, flat=1.0,
-                size=size, order=-depth, axis=top, **look)
         lay(np.sqrt(np.clip(frames[0][cut, cut], 0, None)), y / GAP, x0, planet=places[0], flat=1.0, size=size, order=1,
             squares=tracked, axis=top, **look)
         at = dict(star=(x0, y), speckle=(x0 + size * tracked[0][0], y + size * tracked[0][1]),
                   planet=(x0 + size * places[0][0], y + size * places[0][1]))
         tx = x0 + size * HALF + 140
         rows = [("star", y, "The star", "at the centre, behind the coronagraph", T["title"]),
-                ("speckle", y + 105, "Speckle noise (squares)", "starlight scattered by the optics, fixed\nin place but varying in intensity",
+                ("speckle", y + 105, "Speckle noise (squares)", "starlight scattered by the optics,\nsame size and shape as a planet",
                  T["mark"]),
-                ("planet", y - 95, "A planet (circle)", "faint, hidden in the noise,\nmoves with the sky", T["title"])]
+                ("planet", y - 95, "A planet (circle)", "faint, hidden in the noise", T["title"])]
         for key, ty, title, note, colour in rows:
             top.add_patch(FancyArrowPatch((tx - 12, ty), at[key], arrowstyle="-|>", mutation_scale=16, lw=1.6,
                                           color=T["arrow"], shrinkB=10, zorder=300, connectionstyle="arc3,rad=0.15"))
             top.text(tx, ty, title, fontsize=15, fontweight="bold", ha="left", va="center", color=colour)
             top.text(tx, ty - 18, note, fontsize=12.5, ha="left", va="top", color=T["sub"], linespacing=1.2)
-        top.text(x0, y - size * HALF - 16, f"exposure 1 of {N_FRAMES}", fontsize=12, ha="center", va="top",
-                 color=T["sub"])
 
     data_row()
     data_fig.savefig(data_out, dpi=fig.dpi, facecolor=T["bg"])
@@ -431,4 +426,4 @@ if __name__ == "__main__":
     T.update(THEMES[args.theme])
     dark = "_dark" if args.theme == "dark" else ""
     main(Path(__file__).parent / "figures" / f"adi_steps{dark}.gif",
-         Path(__file__).parent / "figures" / f"observation_exposure{dark}.png")
+         Path(__file__).parent / "figures" / f"telescope_image{dark}.png")
