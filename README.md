@@ -34,7 +34,7 @@ The summary below walks through the training data, the model, the inference and 
 
 - **WHY THE BASELINE FAILS.** This detection task is usually done with a fixed threshold on the S/N map, most often 5σ, or by inspecting the post-processed frame by eye and taking the brightest spots as candidates, a judgement that follows the same logic. The 5σ threshold assumes that the residual noise is Gaussian, an assumption that has long been debated ([Mawet et al. 2014](https://doi.org/10.1088/0004-637X/792/2/97)), since it does not hold close to the star, where the speckles still dominate. There, a fixed threshold either misses faint planets or flags speckles as planets.
 
-- **DETECTION AS CLASSIFICATION.** NA-SODINN turns detection into a binary deep-learning classification, where a neural network trained on many labelled examples decides whether each pixel holds a planet or speckle noise, instead of a person or a fixed S/N threshold. To tell apart two signals that often look alike, it uses PCA itself (Fig. 2b). PCA builds a low-rank model of the speckles from the whole ADI cube, with k orthogonal principal components ordered by the variance they capture. The more components, the more of the data the model reproduces, first the speckles and then the planet too, so every k gives a different post-processed frame (Fig. 3a). Along k, a planet keeps its shape and its S/N rises and then falls, while a speckle changes shape and fades (Fig. 3b, c). Each sample is therefore a short sequence of patches along k plus the S/N curve of that pixel, close to a tiny video.
+- **DETECTION AS CLASSIFICATION.** NA-SODINN turns detection into a binary deep-learning classification, where a neural network trained on many labelled examples decides whether each pixel holds a planet or speckle noise, instead of a person or a fixed S/N threshold. To tell apart two signals that often look alike, it uses PCA itself (Fig. 2b). PCA builds a low-rank model of the speckles from the whole ADI cube, with k orthogonal principal components ordered by the variance they capture. The more components, the more of the data the model reproduces, first the speckles and then the planet too, so every k gives a different post-processed frame (Fig. 3a). Along k, a planet keeps its shape and its S/N rises and then falls, while a speckle changes shape and fades (Fig. 3b, c). Each sample is therefore a short sequence of patches along k plus the S/N curve of that pixel, close to a tiny video. The labelled examples come from the observation itself. Positive samples (C+) are fake planets injected into the raw cube before PCA, so that they go through exactly the same processing as a real planet, and negative samples (C−) are pixels of the same observation, which at these faint levels are almost surely noise. Since the noise changes with the distance to the star, the field is first split into a few noise regimes, groups of annuli dominated by speckles or by background noise, and each regime gets its own training set and model.
 
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/figures/pca_k_snr_dark.gif">
@@ -43,55 +43,46 @@ The summary below walks through the training data, the model, the inference and 
 
   <p align="center"><sub><b>Figure 3</b> &nbsp;·&nbsp; <i>The number of principal components k as a new axis. (a) Post-processed frame for each k, the planet (circle) and two speckles (squares). (b) Their patches along k. (c) Their S/N along k</i></sub></p>
 
-- **SUPERVISION FROM INJECTIONS.** Since the noise changes with the distance to the star, the field is first split into a few noise regimes, groups of annuli dominated by speckles or by background noise, and each regime gets its own training set and model. A classifier needs labelled examples, but there are too few known planets to train on, so the labelled set is built from each observation itself (Fig. 4). Positive samples (C+) are made by injecting fake planets, copies of the star's measured point-spread function, into the raw sequence before PCA, so that they go through exactly the same processing as a real planet. Negative samples (C−) are pixels of the same observation, which at these faint levels are almost surely noise, augmented by rotations, shifts and averages. Each regime gets hundreds to thousands of samples of each class, and since the samples come from the observation to be analysed, the model learns the noise of that very observation.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/data_dark.gif">
-  <img alt="The two noise regimes side by side, building their training sets at the same time, a fake planet injected at a random pixel of the regime gives a C+ sample, a sequence of patches along the number of components with its S/N curve, and a noise-only pixel gives a C- sample, the samples pile up in the training set of each regime until thousands of each class" src="docs/figures/data.gif">
-</picture>
-
-<p align="center"><sub><b>Figure 4</b> &nbsp;·&nbsp; <i>The training sets of the two noise regimes built side by side, C+ and C− samples one by one</i></sub></p>
-
-- **A CONVLSTM CLASSIFIER.** The classifier has two convolutional LSTM blocks, with 40 filters of 3 × 3 and 80 filters of 2 × 2, each followed by a 3D max-pooling over k and space, that read the patch sequence as a short video with k playing the role of time. Their features are flattened and joined to the S/N curve, the second input of the network, by a concatenation layer, then passed to a dense layer of 128 units and a sigmoid output, about 380 000 parameters for 16 patches of 8 × 8 px, trained with a binary cross-entropy loss and early stopping on the validation accuracy. One such network is trained for every noise regime (Fig. 5).
+- **A CONVLSTM CLASSIFIER.** The classifier has two convolutional LSTM blocks, with 40 filters of 3 × 3 and 80 filters of 2 × 2, each followed by a 3D max-pooling over k and space, that read the patch sequence as a short video with k playing the role of time. Their features are flattened and joined to the S/N curve, the second input of the network, by a concatenation layer, then passed to a dense layer of 128 units and a sigmoid output, about 380 000 parameters for 16 patches of 8 × 8 px, trained with a binary cross-entropy loss and early stopping on the validation accuracy. One such network is trained for every noise regime (Fig. 4).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/training_dark.gif">
   <img alt="For each noise regime, the network drawn layer by layer with the activations of one training sample, input patch sequence, two ConvLSTM blocks with max-pooling, flatten, concatenation with the S/N curve, dense layer and sigmoid score compared with the label through the binary cross-entropy loss and backpropagation, from random weights to the best epoch" src="docs/figures/training.gif">
 </picture>
 
-<p align="center"><sub><b>Figure 5</b> &nbsp;·&nbsp; <i>Training per noise regime, one sample through the network from random weights to the best epoch</i></sub></p>
+<p align="center"><sub><b>Figure 4</b> &nbsp;·&nbsp; <i>Training per noise regime, one sample through the network from random weights to the best epoch</i></sub></p>
 
-- **INFERENCE.** At inference, the model of each noise regime scores every pixel of its annuli from the patch sequence and S/N curve centred on it, a sliding-window classification that gives a dense, per-pixel confidence map (Fig. 6). Figs. 4 to 7 come from one small demonstration run on a public sequence of the Exoplanet Imaging Data Challenge that holds no companion, cropped to a small field to keep the run short, in which three fake planets were injected at known positions, circled at the end of Fig. 7.
+- **INFERENCE.** At inference, the model of each noise regime scores every pixel of its annuli from the patch sequence and S/N curve centred on it, a sliding-window classification that gives a dense, per-pixel confidence map (Fig. 5). Figs. 4 to 6 come from one small demonstration run on a public sequence of the Exoplanet Imaging Data Challenge that holds no companion, cropped to a small field to keep the run short, in which three fake planets were injected at known positions, circled at the end of Fig. 6.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/inference_dark.gif">
   <img alt="Inference, each pixel of the post-processed frame passed through the trained model of its noise regime as a patch sequence and S/N curve, its score between 0 and 1 written at its place in the confidence map, pixel by pixel and annulus by annulus" src="docs/figures/inference.gif">
 </picture>
 
-<p align="center"><sub><b>Figure 6</b> &nbsp;·&nbsp; <i>Inference per noise regime, the confidence map pixel by pixel</i></sub></p>
+<p align="center"><sub><b>Figure 5</b> &nbsp;·&nbsp; <i>Inference per noise regime, the confidence map pixel by pixel</i></sub></p>
 
-- **THRESHOLD CALIBRATION.** The scores are not calibrated probabilities, so a single threshold such as 0.5 is not a reliable detection rule. One threshold per annulus is chosen by injection–recovery experiments, as the threshold that maximises the F1-score, and applying these thresholds turns the confidence map into a binary detection map (Fig. 7).
+- **THRESHOLD CALIBRATION.** The scores are not calibrated probabilities, so a single threshold such as 0.5 is not a reliable detection rule. One threshold per annulus is chosen by injection–recovery experiments, as the threshold that maximises the F1-score, and applying these thresholds turns the confidence map into a binary detection map (Fig. 6).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/thresholds_dark.gif">
   <img alt="Threshold calibration, for every annulus the F1-score of injection-recovery experiments against the threshold, the threshold that maximises it, and the binary detection map built annulus by annulus, with the three injected planets circled at the end" src="docs/figures/thresholds.gif">
 </picture>
 
-<p align="center"><sub><b>Figure 7</b> &nbsp;·&nbsp; <i>Threshold calibration, one F1-optimal threshold per annulus and the detection map (for the illustration, the thresholds of the annuli at 2, 4 and 5 λ/D were raised by hand to remove the false positives of this small demonstration model)</i></sub></p>
+<p align="center"><sub><b>Figure 6</b> &nbsp;·&nbsp; <i>Threshold calibration, one F1-optimal threshold per annulus and the detection map (for the illustration, the thresholds of the annuli at 2, 4 and 5 λ/D were raised by hand to remove the false positives of this small demonstration model)</i></sub></p>
 
-- **RESULTS.** In [Cantero et al. 2023](https://doi.org/10.1051/0004-6361/202346085), NA-SODINN detects more companions with fewer false positives than its predecessor SODINN and than annular PCA in the three noise regimes of a SPHERE sequence (Fig. 8a), and ranks first or second among the detection algorithms submitted to the Exoplanet Imaging Data Challenge (Fig. 8b). In [Cantero et al. 2026](https://doi.org/10.1051/0004-6361/202660463), applied to 150 stars observed with the SPHERE instrument on ESO's Very Large Telescope, it recovers all the known companions of the sample and reports 13 new substellar candidates, among which one around the young star Smethells 20 remains a strong target for follow-up (Fig. 9).
+- **RESULTS.** In [Cantero et al. 2023](https://doi.org/10.1051/0004-6361/202346085), NA-SODINN detects more companions with fewer false positives than its predecessor SODINN and than annular PCA in the three noise regimes of a SPHERE sequence (Fig. 7a), and ranks first or second among the detection algorithms submitted to the Exoplanet Imaging Data Challenge (Fig. 7b). In [Cantero et al. 2026](https://doi.org/10.1051/0004-6361/202660463), applied to 150 stars observed with the SPHERE instrument on ESO's Very Large Telescope, it recovers all the known companions of the sample and reports 13 new substellar candidates, among which one around the young star Smethells 20 remains a strong target for follow-up (Fig. 8).
 
 <p align="center">
   <img src="docs/figures/results_2023.png" width="100%" alt="Published results of NA-SODINN. Top, ROC curves (true positive rate against mean number of false positives) in three noise regimes of one SPHERE sequence, NA-SODINN above SODINN, two hybrid SODINN models and annular PCA. Bottom, rankings of the Exoplanet Imaging Data Challenge by F1-score, AUC of the TPR and AUC of the FDR.">
 </p>
 
-<p align="center"><sub><b>Figure 8</b> &nbsp;·&nbsp; <i>Published results (<a href="https://doi.org/10.1051/0004-6361/202346085">Cantero et al. 2023</a>). (a) ROC curves in three noise regimes of a SPHERE sequence. (b) Rankings of the first Exoplanet Imaging Data Challenge, scores added over its three instruments</i></sub></p>
+<p align="center"><sub><b>Figure 7</b> &nbsp;·&nbsp; <i>Published results (<a href="https://doi.org/10.1051/0004-6361/202346085">Cantero et al. 2023</a>). (a) ROC curves in three noise regimes of a SPHERE sequence. (b) Rankings of the first Exoplanet Imaging Data Challenge, scores added over its three instruments</i></sub></p>
 
 <p align="center">
   <img src="docs/figures/detection_maps_2026.png" width="100%" alt="Published results of NA-SODINN on 150 SPHERE stars. Detection maps in the H2 and H3 bands, confidence maps and binary maps after the F1 thresholds, for HR 8799 with its three planets c, d and e, and for Smethells 20 with its three new candidates.">
 </p>
 
-<p align="center"><sub><b>Figure 9</b> &nbsp;·&nbsp; <i>Published results (<a href="https://doi.org/10.1051/0004-6361/202660463">Cantero et al. 2026</a>). Confidence maps and binary maps after the F1 thresholds, in the H2 and H3 bands. (a) The known planets of HR 8799. (b) The new candidates around Smethells 20</i></sub></p>
+<p align="center"><sub><b>Figure 8</b> &nbsp;·&nbsp; <i>Published results (<a href="https://doi.org/10.1051/0004-6361/202660463">Cantero et al. 2026</a>). Confidence maps and binary maps after the F1 thresholds, in the H2 and H3 bands. (a) The known planets of HR 8799. (b) The new candidates around Smethells 20</i></sub></p>
 
 ## Deep learning overview
 
