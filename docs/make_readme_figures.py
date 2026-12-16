@@ -6,7 +6,7 @@ themes of GitHub.
 
     --part regimes     Figure 1, the noise regimes (PCA-pmap and rejection rate per annulus).
     --part data        Figure 2, the training sets of all regimes built side by side, C+ and C- samples.
-    --part training    Figure 3, the network with one training sample through it, regime by regime,
+    --part training    The network, drawn as a CNN diagram, with one training sample through it, regime by regime,
                        from random weights to the best epoch.
     --part inference   Figure 4, every pixel scored by the model of its regime, pixel by pixel.
     --part thresholds  Figure 5, one F1 threshold per annulus and the detection map. For the
@@ -33,7 +33,7 @@ matplotlib.use('Agg')
 import matplotlib.patheffects as pe                               # noqa: E402
 import matplotlib.pyplot as plt                                   # noqa: E402
 from matplotlib.colors import to_rgb                              # noqa: E402
-from matplotlib.patches import (Circle, FancyArrowPatch, FancyBboxPatch, Patch,  # noqa: E402
+from matplotlib.patches import (Circle, Polygon, FancyArrowPatch, FancyBboxPatch, Patch,  # noqa: E402
                                 Rectangle, Wedge)
 from PIL import Image                                             # noqa: E402
 from scipy.spatial import cKDTree                                 # noqa: E402
@@ -588,86 +588,136 @@ def training_anim(cache_path, out):
     W, H = 12.0, 4.6
     y0, mid = 1.35, 1.85    # bottom and middle of the network row
 
-    def label(fig, x, name, sub):
-        text(fig, x, y0 - 0.08, name, ha='center', va='top', fontsize=10.5, fontweight='bold')
-        text(fig, x, y0 - 0.33, sub, ha='center', va='top', fontsize=9, color=P['sub'])
-
     def network(fig, A, patches, snr, lab, reveal, chans):
+        """The network drawn as a classic CNN diagram, every layer a block of feature maps in perspective,
+        smaller and deeper from one layer to the next, revealed one step at a time."""
         on = P['accent_text']
         col = P['pos'] if lab == 1 else P['neg']
         title(fig, 0.45, H - 1.0, 'The network, one training sample through it',
-              'k plays the role of time, the S/N curve joins before the dense layer', ha='left')
+              'convolutions read each patch, the memory reads how it changes along k',
+              ha='left')
+        g = fig.add_axes((0, 0, 1, 1), zorder=2)
+        g.set_xlim(0, W), g.set_ylim(0, H), g.axis('off')
+        face = matplotlib.colors.to_rgba(on, 0.18)
+        side = matplotlib.colors.to_rgba(on, 0.32)
+        roof = matplotlib.colors.to_rgba(on, 0.45)
+
+        def block(x, y, w, h, dx, dy, img, n_lines, z):
+            """A block of feature maps, front face (x, y, w, h) showing one map, depth (dx, dy)."""
+            g.add_patch(Polygon([(x, y + h), (x + dx, y + h + dy), (x + w + dx, y + h + dy), (x + w, y + h)],
+                                fc=roof, ec=on, lw=0.8, zorder=z))
+            g.add_patch(Polygon([(x + w, y), (x + w + dx, y + dy), (x + w + dx, y + h + dy), (x + w, y + h)],
+                                fc=side, ec=on, lw=0.8, zorder=z))
+            for f in np.linspace(0, 1, n_lines + 2)[1:-1]:  # the many maps along the depth of the block
+                g.plot([x + w + f * dx] * 2, [y + f * dy, y + h + f * dy], color=on, lw=0.4, alpha=0.6, zorder=z)
+            g.imshow(img, origin='lower', cmap=P['cmap'], extent=(x, x + w, y, y + h), interpolation='nearest',
+                     zorder=z + 0.1)
+            g.add_patch(Rectangle((x, y), w, h, fill=False, ec=on, lw=1.0, zorder=z + 0.2))
+
+        def receptive(x0, y0, s0, x1, y1):
+            """A small window on one block and the lines to the point it gives on the next."""
+            g.add_patch(Rectangle((x0, y0), s0, s0, fill=False, ec=P['text'], lw=1.0, zorder=20))
+            for cx, cy in ((x0, y0), (x0 + s0, y0 + s0), (x0, y0 + s0), (x0 + s0, y0)):
+                g.plot([cx, x1], [cy, y1], color=P['text'], lw=0.6, alpha=0.55, zorder=19)
+            g.plot([x1], [y1], 's', ms=3, color=P['text'], zorder=20)
+
+        def loop(x, y):
+            """The recurrent arrow of a ConvLSTM, its memory carried from one k to the next."""
+            g.add_patch(FancyArrowPatch((x - 0.22, y), (x + 0.22, y), connectionstyle='arc3,rad=-1.4',
+                                        arrowstyle='-|>', mutation_scale=11, color=P['neg'], lw=1.4, zorder=21))
+            g.text(x, y + 0.36, 'memory over k', ha='center', va='bottom', fontsize=8.5, color=P['neg'])
+
+        def label(x, name, sub):
+            g.text(x, y0 - 0.12, name, ha='center', va='top', fontsize=10.5, fontweight='bold', color=P['text'])
+            g.text(x, y0 - 0.37, sub, ha='center', va='top', fontsize=9, color=P['sub'])
+
         t, c1, p = A['h1'].shape[:3]
         t2, c2, p2 = A['h2'].shape[:3]
+        # input, the patches along k drawn as slices of a block, the first k in front
+        idx = np.linspace(0, len(patches) - 1, 6).round().astype(int)
         if reveal >= 0:
-            strip(fig, 0.45, y0 + 0.05, patches, 0.8, col, step=0.09)
-            label(fig, 1.05, 'Input', '{} patches of {} × {} px'.format(t, p, p))
-        steps = ((2.0, 'ConvLSTM2D', '{} filters 3 × 3'.format(c1), '{} × {} × {} × {}'.format(t, p, p, c1),
-                  [A['h1'][-1][i] for i in chans[0]], A['p1']),
-                 (3.95, 'ConvLSTM2D', '{} filters 2 × 2'.format(c2), '{} × {} × {} × {}'.format(t2, p2, p2, c2),
-                  [A['h2'][-1][i] for i in chans[1]], A['p2']))
-        for b, (x, name, sub, shape, imgs, pool) in enumerate(steps):
-            if reveal >= 1 + 2 * b:
-                arrow(fig, x - 0.42, mid, x - 0.08, mid, on)
-                for k, im in enumerate(imgs):
-                    a = box(fig, x + k * 0.07, y0 + 0.15 + k * 0.07, 0.7, 0.7)
-                    a.imshow(im, origin='lower', cmap=P['cmap'], interpolation='nearest')
-                label(fig, x + 0.45, name, sub)
-                text(fig, x + 0.45, y0 + 1.15, shape, ha='center', va='bottom', fontsize=8.5, color=P['sub'])
-            if reveal >= 2 + 2 * b:
-                arrow(fig, x + 1.0, mid, x + 1.88, mid, on)
-                text(fig, x + 1.44, mid + 0.08, 'MaxPool3D', ha='center', va='bottom', fontsize=8.5,
-                     color=P['sub'])
-                text(fig, x + 1.44, mid - 0.06, '{} × {} × {} × {}'.format(pool[1], pool[2], pool[3], pool[0]),
-                     ha='center', va='top', fontsize=8, color=P['sub'])
+            for d, i in enumerate(idx[::-1]):
+                o = (len(idx) - 1 - d) * 0.075
+                g.imshow(patches[i], origin='lower', cmap=P['cmap'], extent=(0.45 + o, 1.35 + o, y0 + o, y0 + 0.9 + o),
+                         interpolation='nearest', zorder=5 + (len(idx) - d))
+                g.add_patch(Rectangle((0.45 + o, y0 + o), 0.9, 0.9, fill=False, ec=col, lw=1.1, zorder=5.5 + (len(idx) - d)))
+            g.annotate('', xy=(1.95, y0 + 1.37), xytext=(1.5, y0 + 0.95),
+                       arrowprops=dict(arrowstyle='-|>', color=P['sub'], lw=1.0))
+            g.text(1.83, y0 + 1.05, 'k', fontsize=11, style='italic', color=P['sub'])
+            label(1.05, 'Input', '{} patches of {} × {} px'.format(t, p, p))
+        # first ConvLSTM, large maps and a shallow block; second, smaller maps and a deeper block
+        if reveal >= 1:
+            block(2.55, y0 + 0.02, 0.92, 0.92, 0.38, 0.30, A['h1'][-1][chans[0][0]], 7, 6)
+            receptive(0.62, y0 + 0.45, 0.22, 2.95, y0 + 0.5)
+            loop(3.2, y0 + 1.42)
+            label(2.95, 'ConvLSTM', '{} maps of {} × {}'.format(c1, p, p))
+        if reveal >= 2:
+            g.text(4.25, y0 + 0.47, 'pool', ha='center', va='center', fontsize=8.5, color=P['sub'])
+        if reveal >= 3:
+            block(4.65, y0 + 0.2, 0.56, 0.56, 0.62, 0.48, A['h2'][-1][chans[1][0]], 12, 6)
+            receptive(2.95, y0 + 0.2, 0.3, 4.95, y0 + 0.45)
+            loop(5.15, y0 + 1.45)
+            label(5.15, 'ConvLSTM', '{} maps of {} × {}'.format(c2, p2, p2))
+        if reveal >= 4:
+            g.text(6.05, y0 + 0.47, 'pool', ha='center', va='center', fontsize=8.5, color=P['sub'])
+        # flatten and concatenate, one tall vector, the S/N curve joined at its top
+        fx, fw, fh = 6.45, 0.16, 1.15
         if reveal >= 5:
             f = A['flat']
-            a = box(fig, 5.92, y0, 0.26, 1.0)
-            a.imshow(f[:f.size - f.size % 8].reshape(-1, 8), cmap=P['cmap'], aspect='auto', interpolation='nearest')
-            label(fig, 6.05, 'Flatten', str(f.size))
+            g.imshow(f[:f.size - f.size % 4].reshape(-1, 4), cmap=P['cmap'], aspect='auto', interpolation='nearest',
+                     extent=(fx, fx + fw, y0 + 0.02, y0 + 0.02 + fh), zorder=6)
+            g.add_patch(Rectangle((fx, y0 + 0.02), fw, fh, fill=False, ec=on, lw=1.0, zorder=7))
+            label(fx + fw / 2, 'Flatten', str(f.size))
         if reveal >= 6:
-            arrow(fig, 6.24, mid, 6.82, mid, on)
-            text(fig, 7.0, mid, '⊕', ha='center', va='center', fontsize=24, color=P['accent_text'])
-            label(fig, 7.0, 'Concatenate', '{} + {}'.format(A['flat'].size, len(snr)))
-            a = fig.add_axes((6.62 / W, (y0 + 1.25) / H, 0.75 / W, 0.55 / H))
+            g.add_patch(Rectangle((fx, y0 + 0.02 + fh), fw, 0.22, fc=matplotlib.colors.to_rgba(col, 0.8), ec=col,
+                                  lw=1.0, zorder=7))
+            a = g.inset_axes((fx - 0.25, y0 + 1.5, 0.75, 0.38), transform=g.transData)
             style_plot(a)
             a.plot(PCS, snr, color=col, lw=1.5)
             a.set_xticks([]), a.set_yticks([])
-            text(fig, 7.0, y0 + 1.88, 'S/N curve, input 2', ha='center', va='bottom', fontsize=9, color=P['sub'])
-            arrow(fig, 7.0, y0 + 1.22, 7.0, mid + 0.24, on)
+            g.text(fx + 0.12, y0 + 1.92, '+ S/N curve, input 2', ha='center', va='bottom', fontsize=9, color=P['sub'])
+            g.annotate('', xy=(fx + fw / 2, y0 + 0.02 + fh + 0.22), xytext=(fx + fw / 2, y0 + 1.48),
+                       arrowprops=dict(arrowstyle='-|>', color=col, lw=1.2))
+        # the dense layer as neurons, every one joined to the vector, then one output neuron
+        n_show, dx_d = 9, 7.65
+        ys = np.linspace(y0 + 0.08, y0 + 1.3, n_show)
+        dense = A['dense']
+        vals = dense[np.linspace(0, dense.size - 1, n_show).round().astype(int)]
+        cmap = plt.get_cmap(P['cmap'])
         if reveal >= 7:
-            arrow(fig, 7.2, mid, 7.82, mid, on)
-            a = box(fig, 7.87, y0, 0.26, 1.0)
-            a.imshow(A['dense'].reshape(-1, 4), cmap=P['cmap'], aspect='auto', interpolation='nearest')
-            label(fig, 8.0, 'Dense', '{}, ReLU'.format(A['dense'].size))
+            for yy in ys:
+                for yv in np.linspace(y0 + 0.05, y0 + 1.35, 6):
+                    g.plot([fx + fw, dx_d], [yv, yy], color=P['sub'], lw=0.35, alpha=0.35, zorder=3)
+            for yy, v in zip(ys, vals):
+                g.add_patch(Circle((dx_d, yy), 0.075, fc=cmap(v / (vals.max() + 1e-9)), ec=on, lw=0.8, zorder=8))
+            label(dx_d, 'Dense', '{}, ReLU'.format(dense.size))
         if reveal >= 8:
-            arrow(fig, 8.19, mid, 8.52, mid, on)
             sc = A['score']
             c = P['pos'] if sc >= 0.5 else P['neg']
-            rbox(fig, 8.57, mid - 0.42, 9.47, mid + 0.42, c, lw=2.0)
-            text(fig, 9.02, mid + 0.08, '{:.2f}'.format(sc), ha='center', va='center', fontsize=17,
-                 fontweight='bold', color=c)
-            text(fig, 9.02, mid - 0.24, 'score', ha='center', va='center', fontsize=9, color=P['sub'])
-            label(fig, 9.02, 'Dense 1', 'sigmoid')
-            text(fig, 9.72, mid, 'vs', ha='center', va='center', fontsize=12, color=P['sub'])
-            rbox(fig, 9.95, mid - 0.42, 10.5, mid + 0.42, col)
-            text(fig, 10.22, mid + 0.08, str(lab), ha='center', va='center', fontsize=17, fontweight='bold', color=col)
-            text(fig, 10.22, mid - 0.24, 'label', ha='center', va='center', fontsize=9, color=P['sub'])
+            ox, oy = 8.6, y0 + 0.69
+            for yy in ys:
+                g.plot([dx_d, ox], [yy, oy], color=P['sub'], lw=0.35, alpha=0.5, zorder=3)
+            g.add_patch(Circle((ox, oy), 0.34, fc=P['card'], ec=c, lw=2.2, zorder=8))
+            g.text(ox, oy + 0.04, '{:.2f}'.format(sc), ha='center', va='center', fontsize=14, fontweight='bold',
+                   color=c, zorder=9)
+            label(ox, 'Output', 'sigmoid')
+            g.text(9.25, oy, 'vs', ha='center', va='center', fontsize=12, color=P['sub'])
+            rbox(fig, 9.5, oy - 0.38, 10.15, oy + 0.38, col)
+            text(fig, 9.82, oy + 0.08, str(lab), ha='center', va='center', fontsize=17, fontweight='bold', color=col)
+            text(fig, 9.82, oy - 0.24, 'label', ha='center', va='center', fontsize=9, color=P['sub'])
             loss = abs(-np.log(max(sc if lab == 1 else 1 - sc, 1e-7)))
-            rbox(fig, 10.75, mid - 0.42, 11.6, mid + 0.42, P['border'])
-            text(fig, 11.18, mid + 0.08, '{:.3f}'.format(loss), ha='center', va='center', fontsize=15,
+            rbox(fig, 10.5, oy - 0.38, 11.55, oy + 0.38, P['border'])
+            text(fig, 11.02, oy + 0.08, '{:.3f}'.format(loss), ha='center', va='center', fontsize=15,
                  fontweight='bold')
-            text(fig, 11.18, mid - 0.24, 'BCE loss', ha='center', va='center', fontsize=9, color=P['sub'])
-            arrow(fig, 10.55, mid, 10.7, mid, P['sub'])
+            text(fig, 11.02, oy - 0.24, 'BCE loss', ha='center', va='center', fontsize=9, color=P['sub'])
+            arrow(fig, 10.2, oy, 10.45, oy, P['sub'])
         if reveal >= 9:
-            Wf, Hf = fig.get_size_inches()
             yb = y0 - 0.85
-            fig.add_artist(plt.Line2D([11.18 / Wf, 11.18 / Wf], [(mid - 0.45) / Hf, yb / Hf], ls='--',
-                                      color=P['neg'], lw=1.3))
-            fig.add_artist(FancyArrowPatch((11.18 / Wf, yb / Hf), (1.05 / Wf, yb / Hf), transform=fig.transFigure,
-                                           arrowstyle='-|>', mutation_scale=13, color=P['neg'], lw=1.3, ls='--'))
-            text(fig, 6.0, yb + 0.05, 'backpropagation, Adam updates every weight to reduce the loss',
-                 ha='center', va='bottom', fontsize=9.5, color=P['neg'])
+            g.plot([11.02, 11.02], [y0 + 0.69 - 0.4, yb], ls='--', color=P['neg'], lw=1.3)
+            g.annotate('', xy=(1.05, yb), xytext=(11.02, yb),
+                       arrowprops=dict(arrowstyle='-|>', color=P['neg'], lw=1.3, ls='--'))
+            g.text(6.0, yb + 0.05, 'backpropagation, Adam updates every weight to reduce the loss',
+                   ha='center', va='bottom', fontsize=9.5, color=P['neg'])
 
     frames, durations = [], []
     for r, reg in enumerate(regs):
