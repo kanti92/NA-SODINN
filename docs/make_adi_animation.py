@@ -1,5 +1,5 @@
 """Figures 1 and 2 of the README: one exposure of an ADI observation, and its processing from the cube as recorded
-to the final image.
+to the post-processed frame.
 
 A small simulation, meant as an illustration, of a sequence of 40 exposures at one wavelength. The
 speckle field comes from static aberrations of the optics, plus a small part that changes from one exposure to
@@ -17,8 +17,8 @@ is an animation (GIF) in six parts, labelled (a) to (f) in the headings so that 
 3. The model is subtracted from every frame, which gives the cube of residuals.
 4. Every residual frame is rotated back by the angle the sky has turned since the first exposure. The planet
    lines up through the cube.
-5. The frames of that cube come together into the final image, the mean of the 40 frames, shown flat.
-6. The final image is turned into a map of signal-to-noise ratio. The image is smoothed over one resolution
+5. The frames of that cube come together into the post-processed frame, the mean of the 40 frames, shown flat.
+6. The post-processed frame is turned into a map of signal-to-noise ratio. The image is smoothed over one resolution
    element and every pixel is compared with the pixels at the same distance from the star, their median taken
    away and the result divided by their spread.
 
@@ -315,7 +315,7 @@ def main(out, data_out):
                 state(centre_x, "every frame rotated back,\nthe planet lines up (circles)")
         # the mean of the rotated frames, seen from the front
         mid = levels.mean()
-        heading(right_x, "(e) Final image", part >= 5)
+        heading(right_x, "(e) Post-processed frame", part >= 5)
         between((centre_x + right_x) / 2 + 22, "average", part >= 5 and merge == 1)
         if part == 5 and merge < 1:  # the frames of the cube leave it and come together
             ease = merge * merge * (3 - 2 * merge)
@@ -412,7 +412,7 @@ def main(out, data_out):
     palette = Image.new("P", (1, 1))
     palette.putpalette((np.concatenate(colours) * 255).round().astype(np.uint8).ravel().tolist())
     pictures = [p.quantize(palette=palette, dither=Image.Dither.NONE) for p in pictures]
-    pictures[0].save(out, save_all=True, append_images=pictures[1:], duration=durations, loop=0, optimize=True)
+    pictures[0].save(out, save_all=True, append_images=pictures[1:], duration=durations, optimize=True)  # played once
     at = np.unravel_index(snr.argmax(), snr.shape)
     print(f"highest S/N {snr.max():.1f} at {at[1] - HALF, at[0] - HALF}, planet at {np.round(places[0])}")
     print(out, f"{len(pictures)} pictures, {sum(durations) / 1000:.0f} s, {out.stat().st_size / 1e6:.1f} MB")
@@ -424,5 +424,5 @@ if __name__ == "__main__":
     args = ap.parse_args()
     T.update(THEMES[args.theme])
     dark = "_dark" if args.theme == "dark" else ""
-    main(Path(__file__).parent / "figures" / f"adi_pca{dark}.gif",
+    main(Path(__file__).parent / "figures" / f"adi_postprocessing{dark}.gif",
          Path(__file__).parent / "figures" / f"observation_frame{dark}.png")
