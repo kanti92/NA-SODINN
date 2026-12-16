@@ -722,7 +722,7 @@ def training_anim(cache_path, out):
                    ha='center', va='bottom', fontsize=9.5, color=P['neg'])
 
     frames, durations = [], []
-    for r, reg in enumerate(regs):
+    for r, reg in enumerate(regs[:1]):  # one model is enough to show the training
         samp = reg['samples']
         cp = samp['cp'][..., 0] if samp['cp'].ndim == 5 else samp['cp']
         cm = samp['cm'][..., 0] if samp['cm'].ndim == 5 else samp['cm']
@@ -757,9 +757,9 @@ def training_anim(cache_path, out):
             A['score'] = shown_score(e if not end else n_ep, lab, A['score'] if e == 0 else None)
             fig = new_fig(W, H)
             card(fig, 0.15, 0.15, W - 0.15, H - 0.15)
-            head = 'regime {} of {}, {}, '.format(r + 1, len(regs), span(reg['regime']))
+            head = ''
             head += ('untrained network (random weights)' if e == 0 else
-                     'trained, the model of this regime' if end else
+                     'trained model' if end else
                      'epoch {} of {}'.format(e, n_ep))
             network(fig, A, patches, snr, lab, reveal, chans)
             # the same sizes as in Figs. 2 and 3, drawn 15.6 inches wide, on this 12-inch card
