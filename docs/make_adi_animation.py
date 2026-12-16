@@ -1,12 +1,13 @@
-"""Animation of the README: an ADI observation, from the cube as recorded to the final image.
+"""Figures 1 and 2 of the README: one exposure of an ADI observation, and its processing from the cube as recorded
+to the final image.
 
 A small simulation, meant as an illustration, of a sequence of 40 exposures at one wavelength. The
 speckle field comes from static aberrations of the optics, plus a small part that changes from one exposure to
 the next, behind a perfect coronagraph, and a faint planet rotates around the star with the sky. The frames are
-drawn as sheets seen at an angle and stacked in time, as in ``make_adi_sdi_figure.py``. The figure has two rows,
-as in the README figures of SpeckleNet. The first, 1 Data, stays still and shows one exposure of the sequence
-with the star, the speckle noise and the planet pointed at. The second, 2 Angular differential imaging, is
-animated in six parts, labelled (a) to (f) in the headings so that the text of the README can refer to them.
+drawn as sheets seen at an angle and stacked in time, as in ``make_adi_sdi_figure.py``. There are two figures,
+on cards as in the README figures of SpeckleNet. The first, 1 Data, is a still image (PNG) of one exposure of the
+sequence with the star, the speckle noise and the planet pointed at. The second, 2 Angular differential imaging,
+is an animation (GIF) in six parts, labelled (a) to (f) in the headings so that the text of the README can refer to them.
 
 1. The cube as recorded builds up, four of its 40 frames. Three speckles are followed with a square, they do not
    move, and the planet lies at a different place in each frame.
@@ -138,7 +139,7 @@ def observe():
     return frames, frames - np.median(frames, axis=0), angles
 
 
-def main(out):
+def main(out, data_out):
     frames, residuals, angles = observe()
     turned = angles - angles[0]  # how far the sky has rotated in every exposure
     cut = slice(N // 2 - HALF, N // 2 + HALF)
@@ -158,24 +159,24 @@ def main(out):
     top_y = levels[-1] * GAP
     middle = top_y / 2
 
-    # two rows of the same scale, 1 Data above and 2 Angular differential imaging below, each on a card
+    # two figures of the same scale, 1 Data (still) and 2 Angular differential imaging (animated), each on a card
     width, margin = 15.6, 0.1  # inches
-    xlim, low_ylim, top_ylim = (-275, snr_x + BIG * HALF + 50), (-150, top_y + 214), (-25, 445)
+    xlim, low_ylim, top_ylim = (-275, snr_x + BIG * HALF + 50), (-150, top_y + 232), (-25, 445)
     inch = width / (xlim[1] - xlim[0])  # inches per unit of the drawing
-    low_h, top_h = inch * (low_ylim[1] - low_ylim[0]), inch * (top_ylim[1] - top_ylim[0])
-    height = low_h + top_h
-    fig = plt.figure(figsize=(width, height), facecolor=T["bg"])
-    ax = fig.add_axes((0, 0, 1, low_h / height))
-    top = fig.add_axes((0, low_h / height, 1, top_h / height))
-    for axis, lim in ((ax, low_ylim), (top, top_ylim)):
+    figures = []
+    for lim in (low_ylim, top_ylim):
+        h = inch * (lim[1] - lim[0])
+        f = plt.figure(figsize=(width, h), facecolor=T["bg"])
+        axis = f.add_axes((0, 0, 1, 1))
         axis.set_aspect("equal")
         axis.axis("off")
         axis.set_xlim(*xlim)
         axis.set_ylim(*lim)
-    for y0, h in ((margin, low_h - 1.5 * margin), (low_h + margin / 2, top_h - 1.5 * margin)):
-        fig.patches.append(FancyBboxPatch((margin, y0), width - 2 * margin, h, boxstyle="round,pad=0,rounding_size=0.12",
-                                          transform=fig.dpi_scale_trans, fc=T["card"], ec=T["border"], lw=1.2,
-                                          zorder=-1))
+        f.patches.append(FancyBboxPatch((margin, margin), width - 2 * margin, h - 2 * margin,
+                                        boxstyle="round,pad=0,rounding_size=0.12", transform=f.dpi_scale_trans,
+                                        fc=T["card"], ec=T["border"], lw=1.2, zorder=-1))
+        figures.append((f, axis))
+    (fig, ax), (data_fig, top) = figures
 
     def card_title(axis, y, number, text):
         axis.add_patch(plt.Circle((-215, y), 19, color=T["accent"], zorder=400))
@@ -367,6 +368,8 @@ def main(out):
                  color=T["sub"])
 
     data_row()
+    data_fig.savefig(data_out, dpi=fig.dpi, facecolor=T["bg"])
+    print(data_out)
     pictures, durations = [], []
 
     def show(duration, *args, **kwargs):
@@ -375,8 +378,7 @@ def main(out):
 
     for sheets in range(1, len(SHOWN) + 1):  # part 1, the cube as recorded builds up
         show(900, 1, sheets)
-    durations[0] = 6000  # time to read the first row before the second starts
-    durations[-1] = PAUSE_MS * 2
+        durations[-1] = PAUSE_MS * 2
     for fade in np.linspace(0, 1, FADE_STEPS)[1:]:  # part 2, the model of the speckles is built
         show(SLOW_MS, 2, fade=fade)
     durations[-1] = PAUSE_MS * 2
@@ -415,4 +417,6 @@ if __name__ == "__main__":
     ap.add_argument("--theme", default="light", choices=("light", "dark"))
     args = ap.parse_args()
     T.update(THEMES[args.theme])
-    main(Path(__file__).parent / "figures" / ("adi_data" + ("_dark" if args.theme == "dark" else "") + ".gif"))
+    dark = "_dark" if args.theme == "dark" else ""
+    main(Path(__file__).parent / "figures" / f"adi_processing{dark}.gif",
+         Path(__file__).parent / "figures" / f"observation_data{dark}.png")
