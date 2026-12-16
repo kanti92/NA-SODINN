@@ -132,7 +132,7 @@ def main(out):
     title.axis("off")
     title.add_patch(Circle((0.5, height - 0.5), 0.16, color=T["accent"]))
     title.text(0.5, height - 0.5, "3", fontsize=17, fontweight="bold", ha="center", va="center", color="white")
-    title.text(0.75, height - 0.5, "Number of principal components (k)", fontsize=21, fontweight="bold",
+    title.text(0.75, height - 0.5, "Training set", fontsize=21, fontweight="bold",
                ha="left", va="center", color=T["title"])
 
     def heading(xc, text):
@@ -283,4 +283,4 @@ if __name__ == "__main__":
     args = ap.parse_args()
     T.update(adi.THEMES[args.theme])
     dark = "_dark" if args.theme == "dark" else ""
-    main(Path(__file__).parent / "figures" / f"pca_k_samples{dark}.gif")
+    main(Path(__file__).parent / "figures" / f"training_set{dark}.gif")
