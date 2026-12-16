@@ -5,8 +5,8 @@ A small simulation, meant as an illustration, of a sequence of 40 exposures at o
 speckle field comes from static aberrations of the optics, plus a small part that changes from one exposure to
 the next, behind a perfect coronagraph, and a faint planet rotates around the star with the sky. The frames are
 drawn as sheets seen at an angle and stacked in time, as in ``make_adi_sdi_figure.py``. There are two figures,
-on cards as in the README figures of SpeckleNet. The first, 1 Data, is a still image (PNG) of one image of the star
-with the star, the speckle noise and the planet pointed at. The second, 2 Angular differential imaging,
+on cards as in the README figures of SpeckleNet. The first, 1 Data, is a short animation (GIF) in which a large telescope
+points at a star and one image comes out, with the star, the speckle noise and the planet pointed at. The second, 2 Angular differential imaging,
 is an animation (GIF) in six parts, labelled (a) to (f) in the headings so that the text of the README can refer to them.
 
 1. The cube as recorded builds up, four of its 40 frames. Three speckles are followed with a square, they do not
@@ -57,10 +57,10 @@ K_PCA = 5  # principal components of the model of the speckles
 BIG = 1.5  # the final image and its map are drawn larger than the frames of the cubes
 THEMES = {  # light for the light theme of GitHub, dark for its dark theme (background #0d1117)
     "light": dict(bg="white", title="black", text="0.15", line="0.2", off="0.75", dim="0.8", dash="0.78", sub="#59636e", mark="#0b7fa6",
-                  card="#f6f8fa", border="#d0d7de", accent="#1f6feb", arrow="#1f6feb"),
+                  card="#f6f8fa", border="#d0d7de", accent="#1f6feb", arrow="#1f6feb", ray="#c99a06"),
     "dark": dict(bg="#0d1117", title="#e6edf3", text="#e6edf3", line="#8b949e", off="#484f58", dim="#484f58",
                  dash="#484f58", sub="#8b949e", mark=TRACK,
-                 card="#161b22", border="#30363d", accent="#1f6feb", arrow="#e6edf3"),
+                 card="#161b22", border="#30363d", accent="#1f6feb", arrow="#e6edf3", ray="#fcffa4"),
 }
 T = dict(THEMES["light"])
 
@@ -351,32 +351,98 @@ def main(out, data_out):
         fig.canvas.draw()
         return Image.fromarray(np.asarray(fig.canvas.buffer_rgba())[..., :3].copy())
 
-    def data_row():
-        """The first figure, still, one image of the star seen from the front, with pointers to the star, the speckle
-        noise and the planet. The sequence of exposures comes only with ADI, in the second figure."""
+    def telescope(x, y, star):
+        """A large telescope on an alt-azimuth fork mount standing at (x, y), its open tube pointed at ``star``.
+        Returns the two ends of its top ring, where the light of the star comes in."""
+        line, fill = dict(color=T["sub"], lw=1.6, zorder=50), dict(fc=T["card"], ec=T["sub"], lw=1.6, zorder=47)
+        top.plot([x - 150, x + 150], [y, y], **line)  # the ground
+        top.add_patch(plt.Polygon([(x - 50, y), (x + 50, y), (x + 34, y + 55), (x - 34, y + 55)], **fill))  # the pier
+        top.add_patch(plt.Rectangle((x - 60, y + 55), 120, 12, **fill))  # the turntable
+        pivot = np.array([x, y + 135.0])
+        u = np.subtract(star, pivot) / np.hypot(*np.subtract(star, pivot))
+        n = np.array([-u[1], u[0]])
+        bottom, ring, half = pivot - 50 * u, pivot + 165 * u, 44.0
+        for side in (-1, 1):  # the arms of the fork
+            top.add_patch(plt.Polygon([(x + side * 50 - 7, y + 67), (x + side * 50 + 7, y + 67),
+                                       (x + side * 50 + 5, y + 142), (x + side * 50 - 5, y + 142)], **fill))
+        corners = [bottom - half * n, bottom + half * n, ring + half * n, ring - half * n]
+        top.add_patch(plt.Polygon(corners, fc=T["card"], ec="none", zorder=48))  # the tube hides the fork behind it
+        for side in (-1, 1):  # the rails of the tube and its truss
+            top.plot(*zip(bottom + side * half * n, ring + side * half * n), **line)
+        for t0, t1 in ((0.0, 0.33), (0.33, 0.66), (0.66, 1.0)):
+            a0, a1 = bottom + (ring - bottom) * t0, bottom + (ring - bottom) * t1
+            top.plot(*zip(a0 - half * n, a1 + half * n), color=T["sub"], lw=0.9, zorder=50)
+            top.plot(*zip(a0 + half * n, a1 - half * n), color=T["sub"], lw=0.9, zorder=50)
+        top.plot(*zip(bottom - (half + 6) * n, bottom + (half + 6) * n), color=T["title"], lw=4.5, zorder=51)  # mirror
+        top.plot(*zip(ring - (half + 5) * n, ring + (half + 5) * n), color=T["sub"], lw=3.5, zorder=51)  # top ring
+        top.add_patch(plt.Circle(pivot, 7, **fill))
+        return ring - half * n, ring + half * n
+
+    def data_picture(ray=0.0, beam=0.0, show=0.0, labels=0):
+        """One picture of the first figure. The light of the star comes down to the telescope (``ray``, 0 to 1), goes
+        on to the camera (``beam``), the image appears (``show``) and ``labels`` of its three pointers are written."""
+        for artist in top.images + top.patches + top.lines + top.texts:
+            artist.remove()
         card_title(top, 405, "1", "Data")
         top.text(-180, 368, "one image of a star taken through a coronagraph", fontsize=13.5, ha="left",
                  va="center", color=T["sub"])
-        x0, y, size = 560.0, 170.0, 1.5
-        look = dict(cmap="inferno", vmin=0, vmax=bright**0.5)
-        lay(np.sqrt(np.clip(frames[0][cut, cut], 0, None)), y / GAP, x0, planet=places[0], flat=1.0, size=size, order=1,
-            squares=tracked, axis=top, **look)
+        star, x0, y, size = np.array([500.0, 340.0]), 760.0, 170.0, 1.5
+        ends = telescope(220.0, 20.0, star)
+        top.plot(*star, marker="*", markersize=22, color="#fcffa4", mec="#f8a53a", zorder=60)
+        for end in ends:  # the light of the star, down to the telescope
+            top.plot(*zip(star, star + (end - star) * ray), color=T["ray"], lw=1.3, ls=(0, (4, 3)), zorder=55)
+        if beam > 0:  # from the telescope to the camera
+            start, stop = np.array([300.0, 70.0]), np.array([x0 - size * HALF - 14, y - 40])
+            top.add_patch(FancyArrowPatch(start, start + (stop - start) * beam, arrowstyle="-|>", mutation_scale=18,
+                                          lw=2.0, color=T["title"], zorder=60, connectionstyle="arc3,rad=0.2"))
+            if beam == 1:
+                top.text((start[0] + stop[0]) / 2 + 20, (start[1] + stop[1]) / 2 - 40, "coronagraph\nand camera",
+                         fontsize=12, ha="center", va="top", color=T["sub"], linespacing=1.2)
+        if show > 0:
+            lay(np.sqrt(np.clip(frames[0][cut, cut], 0, None)), y / GAP, x0, planet=places[0] if labels else None,
+                flat=1.0, size=size, order=1, squares=tracked if labels else (), axis=top, alpha=show,
+                cmap="inferno", vmin=0, vmax=bright**0.5)
+        else:
+            top.plot(*(np.array([[-1, 1, 1, -1, -1], [-1, -1, 1, 1, -1]]) * size * HALF + [[x0], [y]]),
+                     color=T["dash"], lw=1.1, ls=(0, (4, 3)))
         at = dict(star=(x0, y), speckle=(x0 + size * tracked[0][0], y + size * tracked[0][1]),
                   planet=(x0 + size * places[0][0], y + size * places[0][1]))
         tx = x0 + size * HALF + 140
-        rows = [("star", y, "The star", "at the centre, behind the coronagraph", T["title"]),
-                ("speckle", y + 105, "Speckle noise (squares)", "starlight scattered by the optics,\nsame size and shape as a planet",
+        rows = [("speckle", y + 105, "Speckle noise (squares)", "starlight scattered by the optics,\nsame size and shape as a planet",
                  T["mark"]),
+                ("star", y, "The star", "at the centre, behind the coronagraph", T["title"]),
                 ("planet", y - 95, "A planet (circle)", "faint, hidden in the noise", T["title"])]
-        for key, ty, title, note, colour in rows:
+        for key, ty, title, note, colour in rows[:labels]:
             top.add_patch(FancyArrowPatch((tx - 12, ty), at[key], arrowstyle="-|>", mutation_scale=16, lw=1.6,
                                           color=T["arrow"], shrinkB=10, zorder=300, connectionstyle="arc3,rad=0.15"))
             top.text(tx, ty, title, fontsize=15, fontweight="bold", ha="left", va="center", color=colour)
             top.text(tx, ty - 18, note, fontsize=12.5, ha="left", va="top", color=T["sub"], linespacing=1.2)
+        data_fig.canvas.draw()
+        return Image.fromarray(np.asarray(data_fig.canvas.buffer_rgba())[..., :3].copy())
 
-    data_row()
-    data_fig.savefig(data_out, dpi=fig.dpi, facecolor=T["bg"])
-    print(data_out)
+    # one palette for both animations: both colour maps in full, greys for the text, and the colours of the marks
+    colours = [plt.get_cmap(name)(np.linspace(0, 1, 100))[:, :3] for name in ("inferno", "viridis")]
+    colours += [np.repeat(np.linspace(0, 1, 38)[:, None], 3, axis=1), matplotlib.colors.to_rgba_array([RED, TRACK])[:, :3],
+                np.array([[0.99, 0.99, 0.99], [0.83, 0.29, 0.36]]),
+                matplotlib.colors.to_rgba_array([T[k] for k in ("bg", "title", "line", "off", "sub", "mark", "card",
+                                                                     "border", "accent", "arrow", "dash", "ray")])[:, :3]]
+    palette = Image.new("P", (1, 1))
+    palette.putpalette((np.concatenate(colours) * 255).round().astype(np.uint8).ravel().tolist())
+
+    def save(path, pictures, durations):
+        """Write a GIF played once, every picture on the common palette."""
+        pictures = [p.quantize(palette=palette, dither=Image.Dither.NONE) for p in pictures]
+        pictures[0].save(path, save_all=True, append_images=pictures[1:], duration=durations, optimize=True)
+        print(path, f"{len(pictures)} pictures, {sum(durations) / 1000:.0f} s, {path.stat().st_size / 1e6:.1f} MB")
+
+    steps = [(data_picture(), 1200)]  # the telescope and the star
+    steps += [(data_picture(ray=r), SLOW_MS) for r in np.linspace(0, 1, 8)[1:]]
+    steps += [(data_picture(ray=1, beam=b), SLOW_MS) for b in np.linspace(0, 1, 7)[1:]]
+    steps += [(data_picture(ray=1, beam=1, show=f), SLOW_MS) for f in np.linspace(0, 1, FADE_STEPS)[1:]]
+    steps[-1] = (steps[-1][0], PAUSE_MS)
+    steps += [(data_picture(ray=1, beam=1, show=1, labels=k), PAUSE_MS) for k in (1, 2, 3)]
+    save(data_out, *zip(*steps))
+
     pictures, durations = [], []
 
     def show(duration, *args, **kwargs):
@@ -404,19 +470,9 @@ def main(out, data_out):
         show(SLOW_MS, 6, step=1.0, fade=fade)
     durations[-1] = HOLD_MS
 
-    # one palette for the whole animation: both colour maps in full, greys for the text, and the colours of the marks
-    colours = [plt.get_cmap(name)(np.linspace(0, 1, 100))[:, :3] for name in ("inferno", "viridis")]
-    colours += [np.repeat(np.linspace(0, 1, 41)[:, None], 3, axis=1), matplotlib.colors.to_rgba_array([RED, TRACK])[:, :3],
-                np.array([[0.99, 0.99, 0.99], [0.83, 0.29, 0.36]]),
-                matplotlib.colors.to_rgba_array([T[k] for k in ("bg", "title", "line", "off", "sub", "mark", "card",
-                                                                     "border", "accent")])[:, :3]]
-    palette = Image.new("P", (1, 1))
-    palette.putpalette((np.concatenate(colours) * 255).round().astype(np.uint8).ravel().tolist())
-    pictures = [p.quantize(palette=palette, dither=Image.Dither.NONE) for p in pictures]
-    pictures[0].save(out, save_all=True, append_images=pictures[1:], duration=durations, optimize=True)  # played once
+    save(out, pictures, durations)
     at = np.unravel_index(snr.argmax(), snr.shape)
     print(f"highest S/N {snr.max():.1f} at {at[1] - HALF, at[0] - HALF}, planet at {np.round(places[0])}")
-    print(out, f"{len(pictures)} pictures, {sum(durations) / 1000:.0f} s, {out.stat().st_size / 1e6:.1f} MB")
 
 
 if __name__ == "__main__":
@@ -426,4 +482,4 @@ if __name__ == "__main__":
     T.update(THEMES[args.theme])
     dark = "_dark" if args.theme == "dark" else ""
     main(Path(__file__).parent / "figures" / f"adi_steps{dark}.gif",
-         Path(__file__).parent / "figures" / f"telescope_image{dark}.png")
+         Path(__file__).parent / "figures" / f"telescope_view{dark}.gif")
