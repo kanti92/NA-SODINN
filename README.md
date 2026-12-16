@@ -64,7 +64,7 @@ The summary below walks through the training data, the model, the inference and 
 
 <p align="center"><sub><b>Figure 5</b> &nbsp;·&nbsp; <i>Inference, the confidence map pixel by pixel</i></sub></p>
 
-- **THRESHOLD CALIBRATION.** The scores are not calibrated probabilities, so a single threshold such as 0.5 is not a reliable detection rule. One threshold per annulus is chosen by injection–recovery experiments, as the threshold that maximises the F1-score, and applying these thresholds turns the confidence map into a binary detection map (Fig. 6). In this demonstration, three fake planets were injected into the cube at known positions, and they are circled at the end of Fig. 6.
+- **THRESHOLD CALIBRATION.** The confidence is not a calibrated probability, so cutting it at 0.5 is not a reliable way to decide what is a planet. The cut is instead set from the data. Fake planets are injected again at known positions, the trained network scores them, and the kept threshold is the one that best balances planets found against false alarms, measured by the F1-score. Since the noise changes with the distance to the star, this is done separately in each annulus around it. The pixels above the threshold of their annulus form the binary detection map (Fig. 6), where the three planets injected in this demonstration are circled.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/thresholds_f1_dark.gif">
