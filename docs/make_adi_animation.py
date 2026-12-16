@@ -4,7 +4,8 @@ A small simulation, meant as an illustration, of a sequence of 40 exposures at o
 speckle field comes from static aberrations of the optics, plus a small part that changes from one exposure to
 the next, behind a perfect coronagraph, and a faint planet rotates around the star with the sky. The frames are
 drawn as sheets seen at an angle and stacked in time, as in ``make_adi_sdi_figure.py``. The animation has six
-parts, labelled (a) to (f) in the headings so that the text of the README can refer to them.
+parts, labelled (a) to (f) in the headings so that the text of the README can refer to them, after an opening
+picture of one exposure that points at the star, the speckle noise and the planet.
 
 1. The cube as recorded builds up, four of its 40 frames. Three speckles are followed with a square, they do not
    move, and the planet lies at a different place in each frame.
@@ -51,9 +52,9 @@ SLOW_MS, PAUSE_MS, HOLD_MS = 150, 1300, 3000  # duration of the pictures of the 
 RED, TRACK = "#d1495b", "#7fe3ff"
 BIG = 1.5  # the final image and its map are drawn larger than the frames of the cubes
 THEMES = {  # light for the light theme of GitHub, dark for its dark theme (background #0d1117)
-    "light": dict(bg="white", title="black", text="0.15", line="0.2", off="0.75", dim="0.8", dash="0.78"),
+    "light": dict(bg="white", title="black", text="0.15", line="0.2", off="0.75", dim="0.8", dash="0.78", sub="#59636e", mark="#0b7fa6"),
     "dark": dict(bg="#0d1117", title="#e6edf3", text="#e6edf3", line="#8b949e", off="#484f58", dim="#484f58",
-                 dash="#484f58"),
+                 dash="#484f58", sub="#8b949e", mark=TRACK),
 }
 T = dict(THEMES["light"])
 
@@ -314,7 +315,53 @@ def main(out):
         fig.canvas.draw()
         return Image.fromarray(np.asarray(fig.canvas.buffer_rgba())[..., :3].copy())
 
+    def opening(move=0.0, labels=1.0):
+        """The opening picture, the first exposure seen from the front with the star, the speckle noise and the
+        planet pointed at. ``labels`` fades the pointers out, then ``move`` takes the exposure, from 0 to 1, down to
+        its place at the bottom of the cube (a)."""
+        for artist in ax.images + ax.patches + ax.lines + ax.texts:
+            artist.remove()
+        ease = move * move * (3 - 2 * move)
+        x0, size, level = 470.0 * (1 - ease), 2.0 - ease, levels.mean() * (1 - ease)
+        look = dict(cmap="inferno", vmin=0, vmax=bright**0.5)
+        if move == 0:  # the other exposures of the night behind it
+            for depth, k in reversed(list(enumerate(SHOWN[1:], 1))):
+                lay(np.sqrt(np.clip(frames[k][cut, cut], 0, None)), levels.mean() + depth * 0.13, x0 + depth * 20,
+                    flat=1.0, size=size, order=-depth, **look)
+        lay(np.sqrt(np.clip(frames[0][cut, cut], 0, None)), level, x0, planet=places[0], flat=1.0 - ease, size=size,
+            order=1, squares=tracked, **look)
+        if labels == 0:
+            fig.canvas.draw()
+            return Image.fromarray(np.asarray(fig.canvas.buffer_rgba())[..., :3].copy())
+        y = middle
+        at = dict(star=(x0, y), speckle=(x0 + size * tracked[0][0], y + size * tracked[0][1]),
+                  planet=(x0 + size * places[0][0], y + size * places[0][1]))
+        tx = x0 + size * HALF + 140
+        rows = [("star", y + 15, "The star", "at the centre, behind the coronagraph", T["title"]),
+                ("speckle", y + 125, "Speckle noise (squares)", "starlight scattered by the optics,\nfixed in the frame",
+                 T["mark"]),
+                ("planet", y - 95, "A planet (circle)", "faint, hidden in the noise,\nmoves with the sky", T["title"])]
+        for key, ty, title, note, colour in rows:
+            ax.add_patch(FancyArrowPatch((tx - 12, ty), at[key], arrowstyle="-|>", mutation_scale=16, lw=1.6,
+                                         color=T["title"], alpha=labels, shrinkB=10, zorder=300,
+                                         connectionstyle="arc3,rad=0.15"))
+            ax.text(tx, ty, title, fontsize=15, fontweight="bold", ha="left", va="center", color=colour, alpha=labels)
+            ax.text(tx, ty - 18, note, fontsize=12.5, ha="left", va="top", color=T["sub"], alpha=labels,
+                    linespacing=1.2)
+        ax.text(x0, y - size * HALF - 22, f"exposure 1 of {N_FRAMES}, one night", fontsize=12, ha="center", va="top",
+                color=T["sub"], alpha=labels)
+        fig.canvas.draw()
+        return Image.fromarray(np.asarray(fig.canvas.buffer_rgba())[..., :3].copy())
+
     pictures, durations = [], []
+    pictures.append(opening())  # the opening, one exposure and what is in it
+    durations.append(HOLD_MS * 1.5)
+    for labels in np.linspace(1, 0, FADE_STEPS)[1:]:
+        pictures.append(opening(labels=labels))
+        durations.append(SLOW_MS)
+    for move in np.linspace(0, 1, MERGE_STEPS)[1:]:  # the exposure goes down to its place in the cube
+        pictures.append(opening(move=move, labels=0.0))
+        durations.append(SLOW_MS)
 
     def show(duration, *args, **kwargs):
         pictures.append(picture(*args, **kwargs))
@@ -343,9 +390,9 @@ def main(out):
 
     # one palette for the whole animation: both colour maps in full, greys for the text, and the colours of the marks
     colours = [plt.get_cmap(name)(np.linspace(0, 1, 100))[:, :3] for name in ("inferno", "viridis")]
-    colours += [np.repeat(np.linspace(0, 1, 48)[:, None], 3, axis=1), matplotlib.colors.to_rgba_array([RED, TRACK])[:, :3],
+    colours += [np.repeat(np.linspace(0, 1, 44)[:, None], 3, axis=1), matplotlib.colors.to_rgba_array([RED, TRACK])[:, :3],
                 np.array([[0.99, 0.99, 0.99], [0.83, 0.29, 0.36]]),
-                matplotlib.colors.to_rgba_array([T[k] for k in ("bg", "title", "line", "off")])[:, :3]]
+                matplotlib.colors.to_rgba_array([T[k] for k in ("bg", "title", "line", "off", "sub", "mark")])[:, :3]]
     palette = Image.new("P", (1, 1))
     palette.putpalette((np.concatenate(colours) * 255).round().astype(np.uint8).ravel().tolist())
     pictures = [p.quantize(palette=palette, dither=Image.Dither.NONE) for p in pictures]
@@ -360,4 +407,4 @@ if __name__ == "__main__":
     ap.add_argument("--theme", default="light", choices=("light", "dark"))
     args = ap.parse_args()
     T.update(THEMES[args.theme])
-    main(Path(__file__).parent / "figures" / ("adi_observation" + ("_dark" if args.theme == "dark" else "") + ".gif"))
+    main(Path(__file__).parent / "figures" / ("adi_animation" + ("_dark" if args.theme == "dark" else "") + ".gif"))
