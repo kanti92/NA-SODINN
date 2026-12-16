@@ -11,8 +11,9 @@ is an animation (GIF) in six parts, labelled (a) to (f) in the headings so that 
 
 1. The cube as recorded builds up, four of its 40 frames. Three speckles are followed with a square, they do not
    move, and the planet lies at a different place in each frame.
-2. The model of the speckles is built, here the median of the 40 frames, the same for every frame. The planet
-   moves from one frame to the next, so it is not in it.
+2. The model of the speckles is built by principal component analysis (PCA). The first K_PCA principal
+   components of the 40 frames capture what the frames share, the speckles, and every frame is projected on them.
+   The planet moves from one frame to the next, so little of it is in the model.
 3. The model is subtracted from every frame, which gives the cube of residuals.
 4. Every residual frame is rotated back by the angle the sky has turned since the first exposure. The planet
    lines up through the cube.
@@ -52,6 +53,7 @@ SHOWN = (0, 13, 26, 39)  # the frames of the cube that are drawn
 TURN_STEPS, MERGE_STEPS, FADE_STEPS = 12, 10, 6  # pictures of the rotation, of the merging and of a fade
 SLOW_MS, PAUSE_MS, HOLD_MS = 190, 1800, 4000  # duration of the pictures of the animation
 RED, TRACK = "#d1495b", "#7fe3ff"
+K_PCA = 5  # principal components of the model of the speckles
 BIG = 1.5  # the final image and its map are drawn larger than the frames of the cubes
 THEMES = {  # light for the light theme of GitHub, dark for its dark theme (background #0d1117)
     "light": dict(bg="white", title="black", text="0.15", line="0.2", off="0.75", dim="0.8", dash="0.78", sub="#59636e", mark="#0b7fa6",
@@ -119,7 +121,8 @@ def snr_map(img):
 
 
 def observe():
-    """The simulated sequence, its residuals and the orientation of the sky in every exposure."""
+    """The simulated sequence, its residuals, the orientation of the sky in every exposure and the PCA model of
+    every frame."""
     rng = np.random.default_rng(11)
     y, x = np.mgrid[:N, :N] - N / 2 + 0.5
     pupil = ((np.hypot(x, y) <= NPUP / 2) & (np.hypot(x, y) >= NPUP * 0.07)).astype(float)
@@ -136,11 +139,15 @@ def observe():
         dx, dy = planet_position(angle)
         frames.append(speckles + PLANET * shift(star, (dy, dx), order=1))
     frames = np.array(frames)
-    return frames, frames - np.median(frames, axis=0), angles
+    flat = frames.reshape(N_FRAMES, -1)
+    mean = flat.mean(axis=0)
+    components = np.linalg.svd(flat - mean, full_matrices=False)[2][:K_PCA]
+    models = (mean + (flat - mean) @ components.T @ components).reshape(frames.shape)  # every frame on the components
+    return frames, frames - models, angles, models
 
 
 def main(out, data_out):
-    frames, residuals, angles = observe()
+    frames, residuals, angles, models = observe()
     turned = angles - angles[0]  # how far the sky has rotated in every exposure
     cut = slice(N // 2 - HALF, N // 2 + HALF)
     back = np.array([rotate_back(r, t) for r, t in zip(residuals, turned)])
@@ -151,8 +158,7 @@ def main(out, data_out):
     faint = np.percentile(np.abs(final[radius > 9]), 99.8)  # the final image is much fainter than one residual
     bright = np.percentile(frames[0][cut, cut], 99.7)
     scale = np.percentile(np.abs(residuals[SHOWN[1]][cut, cut]), 99.7)
-    model = np.median(frames, axis=0)
-    tracked = bright_speckles(model)
+    tracked = bright_speckles(models.mean(axis=0))
     places = [np.array(planet_position(angles[k])) for k in SHOWN]  # the planet in the frames that are drawn
     levels = np.arange(len(SHOWN))
     model_x, centre_x, right_x, snr_x = 335.0, 700.0, 1100.0, 1425.0  # model, residuals, final image and its map
@@ -272,23 +278,23 @@ def main(out, data_out):
             for s in tracked:
                 through([s] * sheets, 0, TRACK)
         state(0, "the speckles (squares) stay in place,\nthe planet (circle) moves")
-        # the model of the speckles, the same for every frame
+        # the model of the speckles, every frame projected on the principal components
         out = part > 2 or (part == 2 and fade == 1)  # the model is fully there
-        heading(model_x, "(b) Speckle model", part > 2 or (part == 2 and fade > 0))
+        heading(model_x, "(b) PCA speckle model", part > 2 or (part == 2 and fade > 0))
         if part == 2:
             between(model_x / 2, "model", True)
         else:
             sign(model_x / 2, "\N{MINUS SIGN}", part >= 3)
-        for level in levels:
+        for level, k in zip(levels, SHOWN):
             if part < 2:
                 placeholder(level, model_x)
                 continue
-            lay(np.sqrt(np.clip(model[cut, cut], 0, None)), level, model_x, order=level, squares=tracked if out else (), cmap="inferno",
+            lay(np.sqrt(np.clip(models[k][cut, cut], 0, None)), level, model_x, order=level, squares=tracked if out else (), cmap="inferno",
                 vmin=0, vmax=bright**0.5, alpha=fade if part == 2 else 1.0)
         if out:
             for s in tracked:
                 through([s] * len(SHOWN), model_x, TRACK)
-            state(model_x, f"median of the {N_FRAMES} frames,\nthe planet is not in it")
+            state(model_x, f"each frame on the first {K_PCA}\nprincipal components")
         # the cube of residuals, as subtracted and then rotated back
         heading(centre_x, "(d) Rotated residuals" if part >= 4 else "(c) Cube of residuals", part >= 3)
         sign((model_x + centre_x) / 2 + 5, "=", part >= 3)
@@ -418,5 +424,5 @@ if __name__ == "__main__":
     args = ap.parse_args()
     T.update(THEMES[args.theme])
     dark = "_dark" if args.theme == "dark" else ""
-    main(Path(__file__).parent / "figures" / f"adi_processing{dark}.gif",
-         Path(__file__).parent / "figures" / f"observation_data{dark}.png")
+    main(Path(__file__).parent / "figures" / f"adi_pca{dark}.gif",
+         Path(__file__).parent / "figures" / f"observation_frame{dark}.png")
