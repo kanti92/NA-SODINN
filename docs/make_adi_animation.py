@@ -7,7 +7,7 @@ the next, behind a perfect coronagraph, and a faint planet rotates around the st
 drawn as sheets seen at an angle and stacked in time, as in ``make_adi_sdi_figure.py``. There are two figures,
 on cards as in the README figures of SpeckleNet. The first, 1 Data, is a short animation (GIF) in which a large telescope
 points at a star and one image comes out, with the star, the speckle noise and the planet pointed at. The second, 2 Angular differential imaging,
-is an animation (GIF) in six parts, labelled (a) to (f) in the headings so that the text of the README can refer to them.
+is an animation (GIF) in five parts, labelled (a) to (e) in the headings so that the text of the README can refer to them.
 
 1. The cube as recorded builds up, four of its 40 frames. Three speckles are followed with a square, they do not
    move, and the planet lies at a different place in each frame.
@@ -18,9 +18,6 @@ is an animation (GIF) in six parts, labelled (a) to (f) in the headings so that 
 4. Every residual frame is rotated back by the angle the sky has turned since the first exposure. The planet
    lines up through the cube.
 5. The frames of that cube come together into the post-processed frame, the mean of the 40 frames, shown flat.
-6. The post-processed frame is turned into a map of signal-to-noise ratio. The image is smoothed over one resolution
-   element and every pixel is compared with the pixels at the same distance from the star, their median taken
-   away and the result divided by their spread.
 
 The same animation as in SpeckleNet-core, drawn for the light and the dark themes of GitHub.
 
@@ -152,25 +149,25 @@ def main(out, data_out):
     cut = slice(N // 2 - HALF, N // 2 + HALF)
     back = np.array([rotate_back(r, t) for r, t in zip(residuals, turned)])
     final = back.mean(axis=0)[cut, cut]
-    snr = snr_map(final)
     radius = np.hypot(*np.mgrid[-HALF:HALF, -HALF:HALF] + 0.5)
-    snr[radius < 12] = 0.0  # nothing is measured under the mask and right next to it
     faint = np.percentile(np.abs(final[radius > 9]), 99.8)  # the final image is much fainter than one residual
     bright = np.percentile(frames[0][cut, cut], 99.7)
     scale = np.percentile(np.abs(residuals[SHOWN[1]][cut, cut]), 99.7)
     tracked = bright_speckles(models.mean(axis=0))
     places = [np.array(planet_position(angles[k])) for k in SHOWN]  # the planet in the frames that are drawn
     levels = np.arange(len(SHOWN))
-    model_x, centre_x, rot_x, right_x, snr_x = 335.0, 690.0, 1050.0, 1440.0, 1765.0  # every column of the figure
+    model_x, centre_x, rot_x, right_x = 335.0, 690.0, 1050.0, 1440.0  # every column of the figure
     top_y = levels[-1] * GAP
     middle = top_y / 2
 
-    # two figures of the same scale, 1 Data (still) and 2 Angular differential imaging (animated), each on a card
+    # two figures of the same scale, 1 Data (still) and 2 Angular differential imaging (animated), each on a card,
+    # the first as wide as it was when the second still had a map of signal-to-noise ratio
     margin, inch = 0.1, 15.6 / 1870  # inches, and inches per unit of the drawing
-    xlim, low_ylim, top_ylim = (-275, snr_x + BIG * HALF + 50), (-150, top_y + 232), (-25, 445)
-    width = inch * (xlim[1] - xlim[0])
+    low_ylim, top_ylim = (-150, top_y + 232), (-25, 445)
+    low_xlim, top_xlim = (-275, right_x + BIG * HALF + 105), (-275, 1765.0 + BIG * HALF + 50)
     figures = []
-    for lim in (low_ylim, top_ylim):
+    for xlim, lim in ((low_xlim, low_ylim), (top_xlim, top_ylim)):
+        width = inch * (xlim[1] - xlim[0])
         h = inch * (lim[1] - lim[0])
         f = plt.figure(figsize=(width, h), facecolor=T["bg"])
         axis = f.add_axes((0, 0, 1, 1))
@@ -338,16 +335,6 @@ def main(out, data_out):
                       "Residual flux intensity\n(1e-5 of the star)", alpha=fade if part == 5 else 1.0)
         if part < 5 or merge < 1:
             placeholder(mid, right_x, flat=True)
-        # its map of signal-to-noise ratio
-        heading(snr_x, "(f) S/N map", part == 6)
-        between((right_x + snr_x) / 2, "to S/N", part == 6)
-        if part == 6:
-            lay(final, mid, snr_x, flat=1.0, order=20, size=BIG, vmin=-faint, vmax=faint)
-            lay(snr, mid, snr_x, planet=places[0], flat=1.0, order=21, size=BIG, alpha=fade, cmap="viridis",
-                vmin=0, vmax=snr.max())
-            colourbar(snr_x, "viridis", 0, snr.max(), [(v, f"{v:.0f}") for v in np.arange(0, snr.max(), 2)], "S/N", alpha=fade)
-        else:
-            placeholder(mid, snr_x, flat=True)
         fig.canvas.draw()
         return Image.fromarray(np.asarray(fig.canvas.buffer_rgba())[..., :3].copy())
 
@@ -465,14 +452,9 @@ def main(out, data_out):
         show(SLOW_MS, 5, step=1.0, merge=merge)
     for fade in np.linspace(0, 1, FADE_STEPS):  # ... and their mean appears
         show(SLOW_MS, 5, step=1.0, fade=fade)
-    durations[-1] = PAUSE_MS * 1.5
-    for fade in np.linspace(0, 1, FADE_STEPS):  # part 6, the map of signal-to-noise ratio
-        show(SLOW_MS, 6, step=1.0, fade=fade)
     durations[-1] = HOLD_MS
 
     save(out, pictures, durations)
-    at = np.unravel_index(snr.argmax(), snr.shape)
-    print(f"highest S/N {snr.max():.1f} at {at[1] - HALF, at[0] - HALF}, planet at {np.round(places[0])}")
 
 
 if __name__ == "__main__":
@@ -481,5 +463,5 @@ if __name__ == "__main__":
     args = ap.parse_args()
     T.update(THEMES[args.theme])
     dark = "_dark" if args.theme == "dark" else ""
-    main(Path(__file__).parent / "figures" / f"adi_steps{dark}.gif",
+    main(Path(__file__).parent / "figures" / f"adi_post{dark}.gif",
          Path(__file__).parent / "figures" / f"telescope_view{dark}.gif")
