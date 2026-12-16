@@ -73,19 +73,21 @@ The summary below walks through the training data, the model, the inference and 
 
 <p align="center"><sub><b>Figure 6</b> &nbsp;·&nbsp; <i>Threshold calibration, one F1-optimal threshold per annulus and the detection map (for the illustration, the thresholds of the annuli at 2, 4 and 5 λ/D were raised by hand to remove the false positives of this small demonstration model)</i></sub></p>
 
-- **RESULTS.** In [Cantero et al. 2023](https://doi.org/10.1051/0004-6361/202346085), NA-SODINN detects more companions with fewer false positives than its predecessor SODINN and than annular PCA in the three noise regimes of a SPHERE sequence (Fig. 7a), and ranks first or second among the detection algorithms submitted to the Exoplanet Imaging Data Challenge (Fig. 7b). In [Cantero et al. 2026](https://doi.org/10.1051/0004-6361/202660463), applied to 150 stars observed with the SPHERE instrument on ESO's Very Large Telescope, it recovers all the known companions of the sample and reports 13 new substellar candidates, among which one around the young star Smethells 20 remains a strong target for follow-up (Fig. 8).
+- **RESULTS.** NA-SODINN was first tested on fake planets injected into a SPHERE image sequence, against its predecessor SODINN and annular PCA. At every distance from the star, it finds more planets for the same number of false alarms (Fig. 7a). On the first [Exoplanet Imaging Data Challenge](https://exoplanet-imaging-challenge.github.io/), a community benchmark of detection algorithms on data from three instruments, it ranks first or second in each of the three scores (Fig. 7b). It was then applied to 150 stars observed with SPHERE on ESO's Very Large Telescope. It recovers all the known companions of the sample, such as the three planets of HR 8799 (Fig. 8a), and reports 13 new substellar candidates, among which one around the young star Smethells 20 remains a strong target for follow-up (Fig. 8b).
 
-<p align="center">
-  <img src="docs/figures/results_2023.png" width="100%" alt="Published results of NA-SODINN. Top, ROC curves (true positive rate against mean number of false positives) in three noise regimes of one SPHERE sequence, NA-SODINN above SODINN, two hybrid SODINN models and annular PCA. Bottom, rankings of the Exoplanet Imaging Data Challenge by F1-score, AUC of the TPR and AUC of the FDR.">
-</p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/published_2023_dark.png">
+    <img alt="Published results of NA-SODINN. Top, ROC curves (true positive rate against mean number of false positives) at three distances from the star in one SPHERE sequence, NA-SODINN above SODINN, two hybrid SODINN models and annular PCA. Bottom, rankings of the Exoplanet Imaging Data Challenge by F1-score, AUC of the TPR and AUC of the FDR." src="docs/figures/published_2023.png">
+  </picture>
 
-<p align="center"><sub><b>Figure 7</b> &nbsp;·&nbsp; <i>Published results (<a href="https://doi.org/10.1051/0004-6361/202346085">Cantero et al. 2023</a>). (a) ROC curves in three noise regimes of a SPHERE sequence. (b) Rankings of the first Exoplanet Imaging Data Challenge, scores added over its three instruments</i></sub></p>
+  <p align="center"><sub><b>Figure 7</b> &nbsp;·&nbsp; <i>Published results of <a href="https://doi.org/10.1051/0004-6361/202346085">Cantero et al. 2023</a>. (a) Planets found (true positive rate) against false alarms, at three distances from the star. (b) Rankings of the first Exoplanet Imaging Data Challenge, scores added over its three instruments</i></sub></p>
 
-<p align="center">
-  <img src="docs/figures/detection_maps_2026.png" width="100%" alt="Published results of NA-SODINN on 150 SPHERE stars. Detection maps in the H2 and H3 bands, confidence maps and binary maps after the F1 thresholds, for HR 8799 with its three planets c, d and e, and for Smethells 20 with its three new candidates.">
-</p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/published_2026_dark.png">
+    <img alt="Published results of NA-SODINN on 150 SPHERE stars. Confidence maps and binary detection maps in the H2 and H3 bands, for HR 8799 with its three planets c, d and e, and for Smethells 20 with its three new candidates." src="docs/figures/published_2026.png">
+  </picture>
 
-<p align="center"><sub><b>Figure 8</b> &nbsp;·&nbsp; <i>Published results (<a href="https://doi.org/10.1051/0004-6361/202660463">Cantero et al. 2026</a>). Confidence maps and binary maps after the F1 thresholds, in the H2 and H3 bands. (a) The known planets of HR 8799. (b) The new candidates around Smethells 20</i></sub></p>
+  <p align="center"><sub><b>Figure 8</b> &nbsp;·&nbsp; <i>Published results of <a href="https://doi.org/10.1051/0004-6361/202660463">Cantero et al. 2026</a>. Confidence maps and detection maps in the H2 and H3 bands. (a) The known planets of HR 8799. (b) The new candidates around Smethells 20</i></sub></p>
 
 ## Deep learning overview
 
