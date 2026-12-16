@@ -761,14 +761,20 @@ def training_anim(cache_path, out):
             head += ('untrained network (random weights)' if e == 0 else
                      'trained, the model of this regime' if end else
                      'epoch {} of {}'.format(e, n_ep))
+            network(fig, A, patches, snr, lab, reveal, chans)
+            # the same sizes as in Figs. 2 and 3, drawn 15.6 inches wide, on this 12-inch card
+            scale = W / 15.6
+            for t in fig.findobj(matplotlib.text.Text):
+                t.set_fontsize(t.get_fontsize() * 0.85)
             badge = fig.add_axes((0, 0, 1, 1), zorder=3)  # numbered title of the card, as in Figs. 2 and 3
             badge.set_xlim(0, W), badge.set_ylim(0, H), badge.set_aspect('equal'), badge.axis('off')
-            badge.add_patch(Circle((0.55, H - 0.5), 0.16, color='#1f6feb'))
-            badge.text(0.55, H - 0.5, '4', fontsize=17, fontweight='bold', ha='center', va='center', color='white')
-            badge.text(0.8, H - 0.5, 'Model', fontsize=21, fontweight='bold', ha='left', va='center', color=P['text'])
-            text(fig, W - 0.45, H - 0.5, head, ha='right', va='center', fontsize=13, fontweight='bold',
+            badge.add_patch(Circle((0.5 * scale, H - 0.5 * scale), 0.16 * scale, color='#1f6feb'))
+            badge.text(0.5 * scale, H - 0.5 * scale, '4', fontsize=17 * scale, fontweight='bold', ha='center',
+                       va='center', color='white')
+            badge.text(0.79 * scale, H - 0.5 * scale, 'Model', fontsize=21 * scale, fontweight='bold', ha='left',
+                       va='center', color=P['text'])
+            text(fig, W - 0.45, H - 0.5 * scale, head, ha='right', va='center', fontsize=11, fontweight='bold',
                  color=P['accent_text'])
-            network(fig, A, patches, snr, lab, reveal, chans)
             return to_image(fig)
 
         for rv in range(10):        # the first sample drawn through the network layer by layer
