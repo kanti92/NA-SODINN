@@ -48,7 +48,7 @@ HALF = 80  # half width of the images in pixels
 SHEAR, SQUASH, GAP = 0.42, 0.6, 122.0  # how an image is laid down in the drawing, and the step between two images
 SHOWN = (0, 13, 26, 39)  # the frames of the cube that are drawn
 TURN_STEPS, MERGE_STEPS, FADE_STEPS = 12, 10, 6  # pictures of the rotation, of the merging and of a fade
-SLOW_MS, PAUSE_MS, HOLD_MS = 150, 1300, 3000  # duration of the pictures of the animation
+SLOW_MS, PAUSE_MS, HOLD_MS = 190, 1800, 4000  # duration of the pictures of the animation
 RED, TRACK = "#d1495b", "#7fe3ff"
 BIG = 1.5  # the final image and its map are drawn larger than the frames of the cubes
 THEMES = {  # light for the light theme of GitHub, dark for its dark theme (background #0d1117)
@@ -355,7 +355,7 @@ def main(out):
 
     pictures, durations = [], []
     pictures.append(opening())  # the opening, one exposure and what is in it
-    durations.append(HOLD_MS * 1.5)
+    durations.append(9000)  # time to read the pointers
     for labels in np.linspace(1, 0, FADE_STEPS)[1:]:
         pictures.append(opening(labels=labels))
         durations.append(SLOW_MS)
@@ -368,7 +368,7 @@ def main(out):
         durations.append(duration)
 
     for sheets in range(1, len(SHOWN) + 1):  # part 1, the cube as recorded builds up
-        show(650, 1, sheets)
+        show(900, 1, sheets)
     durations[-1] = PAUSE_MS * 2
     for fade in np.linspace(0, 1, FADE_STEPS)[1:]:  # part 2, the model of the speckles is built
         show(SLOW_MS, 2, fade=fade)
@@ -407,4 +407,4 @@ if __name__ == "__main__":
     ap.add_argument("--theme", default="light", choices=("light", "dark"))
     args = ap.parse_args()
     T.update(THEMES[args.theme])
-    main(Path(__file__).parent / "figures" / ("adi_animation" + ("_dark" if args.theme == "dark" else "") + ".gif"))
+    main(Path(__file__).parent / "figures" / ("adi_principle" + ("_dark" if args.theme == "dark" else "") + ".gif"))
