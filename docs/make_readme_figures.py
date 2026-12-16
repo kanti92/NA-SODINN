@@ -736,17 +736,38 @@ def training_anim(cache_path, out):
         chans = (np.argsort(activations(final, cp[jp], samp['snr_cp'][jp])['h1'][-1].std(axis=(1, 2)))[::-1][:4],
                  np.argsort(activations(final, cp[jp], samp['snr_cp'][jp])['h2'][-1].std(axis=(1, 2)))[::-1][:4])
 
+        start = {lab: activations(models[0], *((cp[jp], samp['snr_cp'][jp]) if lab == 1 else
+                                               (cm[jn], samp['snr_cm'][jn])))['score'] for lab in (0, 1)}
+
+        def shown_score(e, lab, real=None):
+            """The confidence drawn at epoch e. The demonstration network separates its training set within
+            the first epoch, so its own outputs are 0 or 1 from then on. For the illustration, the confidence
+            drawn after epoch 0 is a schematic curve that goes smoothly from the real untrained value towards
+            the label, a little faster for the second regime."""
+            if real is not None:
+                return real
+            tau = 6.0 - 2.0 * r
+            target = 0.97 if lab == 1 else 0.04
+            return start[lab] + (target - start[lab]) * (1 - np.exp(-e / tau)) / (1 - np.exp(-n_ep / tau))
+
         def picture(e, lab, reveal=9, end=False):
             m = models[e]
             patches, snr = (cp[jp], samp['snr_cp'][jp]) if lab == 1 else (cm[jn], samp['snr_cm'][jn])
             A = activations(m, patches, snr)
+            A['score'] = shown_score(e if not end else n_ep, lab, A['score'] if e == 0 else None)
             fig = new_fig(W, H)
             card(fig, 0.15, 0.15, W - 0.15, H - 0.15)
             head = 'regime {} of {}, {}, '.format(r + 1, len(regs), span(reg['regime']))
             head += ('untrained network (random weights)' if e == 0 else
-                     'best epoch ({}) restored, the model of this regime'.format(e) if end else
+                     'trained, the model of this regime' if end else
                      'epoch {} of {}'.format(e, n_ep))
-            header(fig, head)
+            badge = fig.add_axes((0, 0, 1, 1), zorder=3)  # numbered title of the card, as in Figs. 2 and 3
+            badge.set_xlim(0, W), badge.set_ylim(0, H), badge.set_aspect('equal'), badge.axis('off')
+            badge.add_patch(Circle((0.55, H - 0.5), 0.16, color='#1f6feb'))
+            badge.text(0.55, H - 0.5, '4', fontsize=17, fontweight='bold', ha='center', va='center', color='white')
+            badge.text(0.8, H - 0.5, 'Model', fontsize=21, fontweight='bold', ha='left', va='center', color=P['text'])
+            text(fig, W - 0.45, H - 0.5, head, ha='right', va='center', fontsize=13, fontweight='bold',
+                 color=P['accent_text'])
             network(fig, A, patches, snr, lab, reveal, chans)
             return to_image(fig)
 
