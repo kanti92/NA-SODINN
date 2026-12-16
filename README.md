@@ -17,8 +17,8 @@ The summary below walks through the training data, the model, the inference and 
 - **THE TASK.** To directly image exoplanets, a large ground-based telescope is equipped with a coronagraph instrument to take images of a star. These images are called coronagraphic frames and, as observed in Fig. 1, are dominated by speckle noise, a pattern of starlight scattered by atmospheric and instrumental aberrations. Speckles have the same size and shape as a planet and can be many orders of magnitude brighter, preventing its detection.
 
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/telescope_view_dark.gif">
-    <img alt="A large telescope points at a star, its light goes through a coronagraph to a camera and one simulated image comes out, with the star at the centre, the speckle noise, starlight scattered by the optics with the same size and shape as a planet, and a faint planet hidden in the noise" src="docs/figures/telescope_view.gif">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/telescope_observation_dark.gif">
+    <img alt="A large telescope points at a star, its light goes through a coronagraph to a camera and one simulated image comes out, with the star at the centre, the speckle noise, starlight scattered by the optics with the same size and shape as a planet, and a faint planet hidden in the noise" src="docs/figures/telescope_observation.gif">
   </picture>
 
   <p align="center"><sub><b>Figure 1</b> &nbsp;·&nbsp; <i>A telescope pointed at a star and one simulated image taken through its coronagraph, with the speckle noise and a planet</i></sub></p>

@@ -5,7 +5,7 @@ A small simulation, meant as an illustration, of a sequence of 40 exposures at o
 speckle field comes from static aberrations of the optics, plus a small part that changes from one exposure to
 the next, behind a perfect coronagraph, and a faint planet rotates around the star with the sky. The frames are
 drawn as sheets seen at an angle and stacked in time, as in ``make_adi_sdi_figure.py``. There are two figures,
-on cards as in the README figures of SpeckleNet. The first, 1 Data, is a short animation (GIF) in which a large telescope
+on cards as in the README figures of SpeckleNet. The first, 1 What does a telescope observation look like?, is a short animation (GIF) in which a large telescope
 points at a star and one image comes out, with the star, the speckle noise and the planet pointed at. The second, 2 Angular differential imaging,
 is an animation (GIF) in five parts, labelled (a) to (e) in the headings so that the text of the README can refer to them.
 
@@ -370,7 +370,7 @@ def main(out, data_out):
         on to the camera (``beam``), the image appears (``show``) and ``labels`` of its three pointers are written."""
         for artist in top.images + top.patches + top.lines + top.texts:
             artist.remove()
-        card_title(top, 405, "1", "Data")
+        card_title(top, 405, "1", "What does a telescope observation look like?")
         top.text(-180, 368, "one image of a star taken through a coronagraph", fontsize=13.5, ha="left",
                  va="center", color=T["sub"])
         star, x0, y, size = np.array([500.0, 340.0]), 760.0, 170.0, 1.5
@@ -464,4 +464,4 @@ if __name__ == "__main__":
     T.update(THEMES[args.theme])
     dark = "_dark" if args.theme == "dark" else ""
     main(Path(__file__).parent / "figures" / f"adi_post{dark}.gif",
-         Path(__file__).parent / "figures" / f"telescope_view{dark}.gif")
+         Path(__file__).parent / "figures" / f"telescope_observation{dark}.gif")
