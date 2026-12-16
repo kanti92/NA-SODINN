@@ -26,9 +26,11 @@ THEMES = {
     'dark': dict(bg='#0d1117', card='#161b22', border='#30363d', text='#e6edf3', sub='#8b949e',
                  accent_text='#58a6ff'),
 }
-FIGURES = (  # source, output stem, number, title, state on the right
-    ('results_2023.png', 'published_2023', '7', 'Published results', 'Cantero et al. 2023'),
-    ('detection_maps_2026.png', 'published_2026', '8', 'Published results', 'Cantero et al. 2026'),
+FIGURES = (  # source, output stem, number, title, state on the right, crops (x0, x1, y0, y1) set side by side
+    ('results_2023.png', 'published_2023', '7', 'Published results', 'Cantero et al. 2023', None),
+    # the confidence maps only, HR 8799 and Smethells 20 in one row, without the binary maps
+    ('detection_maps_2026.png', 'published_2026_conf', '8', 'Published results', 'Cantero et al. 2026',
+     ((0, 1180, 18, 662), (0, 1180, 695, 1334))),
 )
 W = 15.6  # inches, as Figs. 2 and 3
 
@@ -62,9 +64,15 @@ def recolour(img, P):
     return out
 
 
-def make(src, stem, number, title, state, theme):
+def make(src, stem, number, title, state, crops, theme):
     P = THEMES[theme]
     img = np.asarray(Image.open(HERE / src).convert('RGB'))
+    if crops:
+        parts = [img[y0:y1, x0:x1] for x0, x1, y0, y1 in crops]
+        h = max(q.shape[0] for q in parts)
+        parts = [np.pad(q, ((0, h - q.shape[0]), (0, 0), (0, 0)), constant_values=255) for q in parts]
+        gap = np.full((h, 60, 3), 255, np.uint8)
+        img = np.concatenate([parts[0]] + [x for q in parts[1:] for x in (gap, q)], axis=1)
     pic = recolour(img, P)
     h_img = W * 0.94 * img.shape[0] / img.shape[1]
     top = 1.0

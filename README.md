@@ -83,11 +83,11 @@ The summary below walks through the training data, the model, the inference and 
   <p align="center"><sub><b>Figure 7</b> &nbsp;·&nbsp; <i>Published results of <a href="https://doi.org/10.1051/0004-6361/202346085">Cantero et al. 2023</a>. (a) Planets found (true positive rate) against false alarms, at three distances from the star. (b) Rankings of the first Exoplanet Imaging Data Challenge, scores added over its three instruments</i></sub></p>
 
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/published_2026_dark.png">
-    <img alt="Published results of NA-SODINN on 150 SPHERE stars. Confidence maps and binary detection maps in the H2 and H3 bands, for HR 8799 with its three planets c, d and e, and for Smethells 20 with its three new candidates." src="docs/figures/published_2026.png">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/published_2026_conf_dark.png">
+    <img alt="Published results of NA-SODINN on 150 SPHERE stars. Confidence maps in the H2 and H3 bands, for HR 8799 with its three planets c, d and e, and for Smethells 20 with its three new candidates." src="docs/figures/published_2026_conf.png">
   </picture>
 
-  <p align="center"><sub><b>Figure 8</b> &nbsp;·&nbsp; <i>Published results of <a href="https://doi.org/10.1051/0004-6361/202660463">Cantero et al. 2026</a>. Confidence maps and detection maps in the H2 and H3 bands. (a) The known planets of HR 8799. (b) The new candidates around Smethells 20</i></sub></p>
+  <p align="center"><sub><b>Figure 8</b> &nbsp;·&nbsp; <i>Published results of <a href="https://doi.org/10.1051/0004-6361/202660463">Cantero et al. 2026</a>. Confidence maps in the H2 and H3 bands. (a) The known planets of HR 8799. (b) The new candidates around Smethells 20</i></sub></p>
 
 ## Deep learning overview
 
